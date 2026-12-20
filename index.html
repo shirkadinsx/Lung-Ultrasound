@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lung ultrasound simulator</title>
+<meta name="claude:search" content="An interactive lung ultrasound simulator for teaching. Learners scan animated B-mode and M-mode images of normal lung, pneumothorax, lung point, B-lines, pleural effusion, consolidation, lung pulse, complex effusion and an ARDS pattern, scan a virtual patient by dragging the probe over their back with live images, practice choosing a thoracentesis site on a back map with fluid-depth calipers and color Doppler, compare look-alikes such as cardiogenic edema and ARDS side by side, test themselves in a name-the-sign quiz, and work through BLUE-protocol cases on a chest map. Styled like dark ultrasound-machine software with flat keys, a black monitor and yellow annotations, similar to a POCUS training app.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical instrument software, quiet and dense, for residents and fellows
+   IDEA: the touch panel of a cart-based ultrasound machine: dark glass, flat keys, the image is everything
+   PICTURE: the live B-mode and M-mode scan, large and first on screen
+   COLOUR+TYPE: near-black slate #0e1215, steel-cyan keys #6fb7c8, yellow only for on-image annotations; IBM Plex Sans and Condensed
+   LAYOUT: compact top bar with mode keys, scanner left, flat panels right; stacks under 900px */
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+:root{--bg:#0e1215;--ink:#dfe6e9;--mut:#8a979e;--card:#13181b;--line:#243037;--con:#07090a;--acc:#6fb7c8;--acc2:#7fc3d3;--ok:#5cc48a;--bad:#f07167;--soft:#1a2125}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'IBM Plex Sans',system-ui,sans-serif;overflow-x:clip}
+.band{padding:18px max(2vw,14px)}.wrap{max-width:1440px;margin:0 auto}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.mut{color:var(--mut)}pre,.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut);font-weight:600}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<style>
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px 28px;flex-wrap:wrap;padding:10px max(2vw,14px);border-bottom:1px solid var(--line);background:#0a0d0f}
+@media(min-width:901px){.bar{position:sticky;top:0;z-index:5}}
+.brand{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.brand h1{font-size:18px;font-weight:600}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(92,196,138,.18)}
+.brand span{font-size:13px;color:var(--mut);border-left:1px solid var(--line);padding-left:10px}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:#12171a;border:1px solid var(--line);border-radius:4px;padding:2px;scrollbar-width:none;max-width:100%}
+.tabs button{border:0;background:none;padding:0 14px;min-height:38px;font-weight:500;font-size:14px;color:var(--mut);border-radius:3px;cursor:pointer;white-space:nowrap;flex:none}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{background:#22313a;color:#eef6f8;box-shadow:inset 0 -2px 0 var(--acc)}
+@media(max-width:700px){.tabs{width:100%}.brand span{display:none}}
+</style>
+<header class="bar">
+<div class="brand"><i aria-hidden="true"></i><h1>Lung ultrasound simulator</h1><span>Teaching mode · simulated images</span></div>
+<nav class="tabs" role="tablist" aria-label="Mode"><button role="tab" data-tab="course" aria-selected="false">Course</button><button role="tab" data-tab="patterns" aria-selected="true">Pattern library</button><button role="tab" data-tab="quiz" aria-selected="false">Name the sign</button><button role="tab" data-tab="compare" aria-selected="false">Side by side</button><button role="tab" data-tab="cases" aria-selected="false">BLUE cases</button><button role="tab" data-tab="thora" aria-selected="false">Thoracentesis site</button><button role="tab" data-tab="scan" aria-selected="false">Scan a patient</button></nav>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.tabs button{padding:10px 9px 12px;font-size:15px}}
+.console{background:var(--con);color:#e6eaec;border-radius:18px;padding:10px;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 18px 40px -24px rgba(0,0,0,.6)}
+@media(min-width:901px){.console{position:sticky;top:12px}}
+.screen{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#000;border-radius:10px;padding:4px;border:1px solid #2d3236}
+.screen.one{grid-template-columns:1fr}.screen.one .m{display:none}.screen.one .b{max-width:840px;width:100%;margin:0 auto}
+@media(max-width:600px){.screen{grid-template-columns:1fr}}
+.cv{position:relative;aspect-ratio:288/232;background:#000}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.b canvas{cursor:crosshair}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 4px 2px}
+.seg{display:inline-flex;background:#0f1214;border-radius:10px;padding:3px;border:1px solid #2d3236}
+.seg button{border:0;background:transparent;color:#aeb7bc;min-height:38px;padding:0 12px;border-radius:7px;font-weight:600;cursor:pointer;font-size:15px}
+.seg button[aria-pressed=true]{background:#e6eaec;color:#111}
+.tg{border:1px solid #2d3236;background:#0f1214;color:#aeb7bc;min-height:44px;padding:0 14px;border-radius:10px;font-weight:600;cursor:pointer;font-size:15px}
+.tg[aria-pressed=true]{background:var(--acc);color:#111;border-color:var(--acc)}
+.rg{display:flex;align-items:center;gap:8px;font-size:14px;color:#aeb7bc}
+.rg output{color:#fff;font-variant-numeric:tabular-nums;min-width:3.4em;white-space:nowrap}
+input[type=range]{accent-color:var(--acc);width:110px;height:28px}
+.hint{font-size:13px;color:#8c969b;padding:6px 4px 2px;margin:0}
+</style>
+<main class="band"><div class="wrap main">
+<section class="console" aria-label="Ultrasound machine">
+<div class="screen one" id="screen">
+<div class="cv b"><canvas id="cb" aria-label="B-mode image. Tap to move the M-mode line."></canvas></div>
+<div class="cv m"><canvas id="cm" aria-label="M-mode tracing"></canvas></div>
+</div>
+<div class="ctl">
+<div class="seg" role="group" aria-label="Probe"><button id="pLin" aria-pressed="false">Linear</button><button id="pCur" aria-pressed="true">Curvilinear</button><button id="pPha" aria-pressed="false">Phased</button></div>
+<label class="rg">Depth <input id="dep" type="range" min="3" max="16" step="1" value="8"><output id="depO">8 cm</output></label>
+<label class="rg">Focus <input id="foc" type="range" min="0.5" max="16" step="0.5" value="3.5"><output id="focO">auto</output></label>
+<label class="rg">Gain <input id="gain" type="range" min="50" max="160" step="5" value="100"><output id="gainO">100%</output></label>
+<button class="tg" id="tM" aria-pressed="false">M-mode</button>
+<button class="tg" id="tL" aria-pressed="true">Labels</button>
+<button class="tg" id="tF" aria-pressed="false">Freeze</button>
+</div>
+<p class="hint">Longitudinal view across two ribs, probe marker cephalad. Tap the image to move the M-mode line.</p>
+</section>
+
+<style>
+.panel{display:grid;gap:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 14px;min-height:40px;font-size:15px;font-weight:500;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card h2{font-size:24px;font-weight:700}.card h3{font-size:17px;margin-top:18px}
+.card p{margin:.5em 0 0}
+.dl{margin:12px 0 0;display:grid;gap:11px}.dl dt{font-weight:600;font-size:14px;color:var(--acc2)}.dl dd{margin:2px 0 0}
+.try{margin-top:14px;padding:10px 12px;background:var(--soft);border-radius:10px;font-size:15px}
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px;margin-top:10px}
+.ch{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;min-height:44px;cursor:pointer;font-size:15px;line-height:1.25}
+.ch:hover:not(:disabled){border-color:var(--ink)}.ch:disabled{cursor:default}
+.ch.ok{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}.ch.no{border-color:var(--bad);box-shadow:inset 0 0 0 2px var(--bad)}
+.fb{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--soft);border-left:4px solid var(--ok)}.fb.no{border-color:var(--bad)}.fb b{display:block;margin-bottom:2px}
+.btn{margin-top:12px;border:0;background:var(--ink);color:var(--bg);border-radius:10px;min-height:44px;padding:0 18px;font-weight:600;cursor:pointer}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.score{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
+.map{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:16px;align-items:center;margin-top:14px}
+@media(max-width:420px){.map{grid-template-columns:minmax(0,1fr)}.map svg{max-width:220px;margin:auto}}
+.map svg{width:100%;height:auto;display:block}
+.tor{fill:var(--soft);stroke:var(--mut);stroke-width:1.5}.ln{fill:none;stroke:var(--mut);stroke-width:1.2;opacity:.6}.dash{stroke-dasharray:4 4}
+.svt{fill:var(--mut);font:600 13px 'IBM Plex Sans',sans-serif}
+.zp{cursor:pointer;outline:none}.zp circle{fill:var(--card);stroke:var(--ink);stroke-width:2}.zp text{font:700 11px 'IBM Plex Sans',sans-serif;fill:var(--ink);pointer-events:none}
+.zp.seen circle{fill:light-dark(#d5d9d4,#3a4044)}.zp.on circle{fill:var(--acc);stroke:#111}.zp.on text{fill:#111}
+.zp:focus-visible{outline:none}.zp:focus-visible circle{stroke:var(--acc);stroke-width:4}
+.zl{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:5px}.zl b{font-weight:600}
+.crit{margin:.6em 0 0;padding-left:1.2em}.crit li{margin:.35em 0}
+.zp.mk circle{stroke:var(--acc);stroke-width:4}.zp.best circle{fill:var(--ok);stroke:var(--ok)}.zp.best text{fill:#fff}.svs{fill:var(--mut);font:600 10px 'IBM Plex Sans',sans-serif}
+.crtop{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0}
+.crs{background:#12181b;border:1px solid #263036;border-radius:3px;padding:10px 12px}
+.crs b{display:block;font-size:13px;color:#8a979e;font-weight:500;margin-bottom:2px}
+.crs .big{font:600 22px 'IBM Plex Sans Condensed',sans-serif;color:#fff}
+.crs .btn,.crm .btn{margin-top:8px}
+.crm{border:1px solid #263036;border-radius:3px;margin:12px 0;padding:12px 14px;background:#0f1416}
+.crm h3{margin:0 0 4px;font-size:17px}
+.bar2{height:6px;background:#263036;border-radius:3px;overflow:hidden;margin:6px 0 8px}.bar2 i{display:block;height:100%;background:#5ec27a}
+.crm ul{margin:.3em 0 .6em 1.1em;padding:0;color:#aeb7bc;font-size:14px}
+.cri{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cri button{display:flex;align-items:center;gap:6px;border:1px solid #263036;background:#12181b;color:#b6c2c7;border-radius:3px;min-height:34px;padding:0 10px;font-size:13.5px;cursor:pointer}
+.cri button::before{content:'';width:10px;height:10px;border-radius:50%;border:1.5px solid #56646b;flex:none}
+.cri button.ok{color:#e6eaec}.cri button.ok::before{background:#5ec27a;border-color:#5ec27a}
+.crr{font-size:13px;color:#8a979e;margin:.4em 0 0}.crr a{color:#9cc3d5}
+.crx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.crx input{background:#12181b;border:1px solid #263036;color:#e6eaec;border-radius:3px;min-height:34px;padding:0 8px;font:inherit;font-size:14px}
+.ref{font-size:13px;color:#8a979e;margin:.8em 0 0}.ref a{color:#9cc3d5}
+.crq{font-size:13px;color:#8a979e}
+.pose{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 14px;align-items:center;margin-top:10px}
+.pose .rg input{flex:1;min-width:0}
+.drill{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.drill h3{margin:.4em 0 .5em}
+.drg{margin:.6em 0 .3em;font-size:15px}
+.drt{font:600 13px 'IBM Plex Sans Condensed',sans-serif;color:#f4c430;margin-left:6px}
+.chk{list-style:none;padding:0;margin:.4em 0}
+.chk li{padding:3px 0 3px 26px;position:relative;font-size:14px;color:#aeb7bc}
+.chk li::before{content:'';position:absolute;left:4px;top:7px;width:12px;height:12px;border:1.5px solid #56646b;border-radius:50%}
+.chk li.ok{color:#e6eaec}.chk li.ok::before{background:#5ec27a;border-color:#5ec27a}
+.drh{font-size:13.5px;color:#8a979e;margin:.2em 0}
+.drw{background:#12181b;border-left:4px solid #5ec27a;padding:8px 12px;margin-top:8px;font-size:14.5px}
+.backwrap{margin-top:12px;background:#0b0f11;border:1px solid var(--line);border-radius:4px;padding:6px}
+#back{display:block;width:100%;max-width:420px;margin:0 auto;height:auto;touch-action:none;cursor:grab;user-select:none}
+#back:active{cursor:grabbing}
+.console #scBox{padding:0 2px 8px}.console #scBox p{font-size:13px}.console #back{max-height:44vh;width:auto;max-width:100%}.bk{fill:#22201d;stroke:#7a6f63;stroke-width:.15}.bkl{fill:none;stroke:#6f675e;stroke-width:.12}
+.bkr{fill:none;stroke:#5a534c;stroke-width:.1;stroke-dasharray:.5 .35}.bks{fill:#4c463f}.bkt{fill:#8a979e;font:600 1.6px 'IBM Plex Sans',sans-serif}
+#prb{fill:#cfd8dc;stroke:#0e1215;stroke-width:.15}#prm{fill:#f4c430}#probe:focus{outline:none}#probe:focus #prb{stroke:#f4c430;stroke-width:.3}
+.ov{opacity:.35}.ovt{font:600 1.15px 'IBM Plex Sans',sans-serif;fill:#fff}
+.vein{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:0 14px;font-weight:600;cursor:pointer;margin-top:14px}
+</style>
+<aside class="panel" id="panel">
+<div id="vCourse" hidden><article class="card">
+<h2>Lung ultrasound course</h2>
+<p class="mut" style="margin-top:.2em">Four modules, from the pleural line to ICU syndromes. Take the pre-test first, work through each module (lessons, drills and cases tick off as you do them), pass each checkpoint, then take the post-test to see how far you have come.</p>
+<div id="crTop"></div><div id="crMods"></div><div id="crTest" hidden></div>
+<div class="crx"><label class="rg">Your name <input id="crName" type="text" placeholder="optional, for your results" autocomplete="name"></label>
+<button class="vein" id="crCopy" style="margin-top:0">Copy my results</button><button class="vein" id="crReset" style="margin-top:0">Reset progress</button></div>
+<p class="drh" id="crNote">Progress is saved in this browser on this device.</p>
+</article></div>
+<div id="vPat"><div class="chips" id="patChips"></div><article class="card" id="patCard" style="margin-top:14px"></article></div>
+<div id="vCmp" hidden><div class="chips" id="cmpChips"></div><article class="card" id="cmpCard" style="margin-top:14px"></article></div>
+<div id="vQuiz" hidden><article class="card">
+<div class="qhead"><h2>Name the pattern</h2><span class="score" id="qScore">0 / 0</span></div>
+<p class="mut">Labels stay hidden until you answer. Switch probes, change depth or move the M-mode line as you would at the bedside.</p>
+<div class="choices" id="qChoices"></div><div class="fb" id="qFb" hidden></div>
+<button class="btn" id="qNext">Next image</button></article></div>
+<div id="vScan" hidden><div class="chips" id="scChips"></div><article class="card" style="margin-top:14px">
+<h2 id="scTitle"></h2><p id="scVig"></p>
+<div id="scSlot"></div><div id="scBox"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px"><div class="seg" role="group" aria-label="Probe orientation"><button id="scLong" aria-pressed="true">Longitudinal</button><button id="scTrans" aria-pressed="false">Transverse</button></div><button class="vein" id="scRev" style="margin-top:0">Show hidden findings</button></div>
+<div class="pose" role="group" aria-label="Probe handling">
+<label class="rg">Rotate <input id="scRot" type="range" min="0" max="90" step="1" value="0"><output id="scRotO">0°</output></label>
+<label class="rg">Fan <input id="scTilt" type="range" min="-30" max="30" step="1" value="0"><output id="scTiltO">0°</output></label>
+<label class="rg">Rock <input id="scRock" type="range" min="-25" max="25" step="1" value="0"><output id="scRockO">0°</output></label>
+<button class="vein" id="scZero" style="margin-top:0">Square up</button></div>
+<div class="backwrap"><svg id="back" viewBox="-21 -4.5 42 52" role="application" aria-label="Patient's back. Drag the probe to scan; arrow keys move it.">
+<path class="bk" d="M-6-3.4Q-10-1.2-17 1L-18 6Q-17.6 20-15 34L-14.6 46H14.6L15 34Q17.6 20 18 6L17 1Q10-1.2 6-3.4Q0-2 -6-3.4Z"/>
+<g id="bkRibs"></g><path class="bkl" id="bkScap" d=""/><g id="bkSpine"></g><g id="scOv"></g>
+<text class="bkt" x="-19.5" y="-2">L</text><text class="bkt" x="18.2" y="-2">R</text>
+<g id="probe" tabindex="0"><rect id="prb"/><circle id="prm" r=".45"/></g></svg></div>
+<p class="mut" style="font-size:14px;margin:.4em 0 0">The patient sits leaning forward; you see the back, so the patient's right is on your right. Drag the probe anywhere on the back (or focus it and use the arrow keys). The dot marks the probe marker: toward the head in longitudinal, toward the patient's right in transverse. <b>Rotate</b> turns the probe on the skin (keys [ and ]); <b>Fan</b> tilts the beam out of the image plane; <b>Rock</b> angles it heel-to-toe within the plane. The probe turns grey when it is not square to the chest wall.</p>
+<div class="drill"><h3>Scanning drills</h3><div class="chips" id="drChips"></div><div id="drBody"></div></div></div>
+<h3>What is the most likely diagnosis?</h3><div class="choices" id="scChoices"></div><div class="fb" id="scFb" hidden></div>
+</article></div>
+<div id="vThora" hidden><div class="chips" id="thChips"></div><article class="card" style="margin-top:14px">
+<h2 id="thTitle"></h2><p id="thVig"></p>
+<div class="map">
+<svg viewBox="0 0 240 290" role="group" aria-label="Back of the chest with candidate puncture sites">
+<path class="tor" d="M100 12h40l3 16q47 4 62 24l-6 98q-4 60-6 125H47q-2-65-6-125L35 52q15-20 62-24z"/>
+<path class="ln" d="M120 30v250"/><path class="ln" d="M140 52l54 6-8 66-34-8zM100 52l-54 6 8 66 34-8z"/>
+<path class="ln dash" d="M48 150q72 22 144 0M47 176q73 22 146 0M46 202q74 22 148 0M46 228q74 22 148 0"/>
+<g id="thSpots"></g></svg>
+<div><ul class="zl" id="thRead"></ul><p class="mut" style="font-size:14px;margin:.6em 0 0" id="thHint"></p></div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="vein" id="thCD" aria-pressed="false">Color Doppler: off</button><button class="btn" id="thMark" style="margin-top:14px">Mark this spot</button><button class="vein" id="thShow">Show the best site</button></div>
+<div class="fb" id="thFb" hidden></div>
+</article>
+<article class="card" style="margin-top:14px"><h3 style="margin-top:0">What makes a safe site</h3>
+<ol class="crit">
+<li>Find the top of the fluid, then go 1–2 intercostal spaces lower while staying above the diaphragm through the whole breathing cycle.</li>
+<li>Pick a pocket roughly 1.5 cm deep or more (parietal pleura to lung or diaphragm) at its smallest point in the cycle; deeper is safer.</li>
+<li>Only fluid in the path: no lung, diaphragm, liver or spleen within reach at any phase of breathing.</li>
+<li>Stay at least about 6 cm from the spine, typically mid-scapular to posterior axillary line. Medially the intercostal artery is more often tortuous and exposed, especially in older patients; color Doppler can show it.</li>
+<li>Enter just over the upper edge of the lower rib; the neurovascular bundle runs under each rib's lower edge.</li>
+<li>Measure skin to parietal pleura to choose the needle length.</li>
+<li>Mark and tap in the same position without delay; if the patient moves, rescan. Check lung sliding before and after.</li>
+</ol>
+<p class="small">Based on the Society of Hospital Medicine position statement on ultrasound-guided thoracentesis (Dancel R, et al. J Hosp Med 2018;13:126–135) and standard procedural teaching. Local protocols take precedence.</p></article>
+</div>
+<div id="vCase" hidden><div class="chips" id="caseChips"></div><article class="card" style="margin-top:14px">
+<h2 id="cTitle"></h2><p id="cVig"></p>
+<div class="map">
+<svg viewBox="0 0 240 255" role="group" aria-label="Chest map with six scanning points">
+<path class="tor" d="M100 10h40l3 18q47 4 62 24l-13 98q-6 50-8 95H56q-2-45-8-95L35 52q15-20 62-24z"/>
+<path class="ln" d="M68 46q26 8 50 3M122 49q24 5 50-3M120 50v84"/><path class="ln dash" d="M52 178q68-34 136 0"/>
+<text class="svt" x="22" y="24">R</text><text class="svt" x="208" y="24">L</text>
+<g id="zones"></g></svg>
+<div><ul class="zl" id="zList"></ul><p class="mut" style="font-size:14px;margin:.6em 0 0">Tap a point to scan it. The patient's right is on your left; P is the posterolateral PLAPS point. Labels unlock after you answer.</p></div>
+</div>
+<button class="vein" id="vBtn">Compress the leg veins</button><p id="vRes" hidden></p>
+<h3>Most likely diagnosis?</h3><div class="choices" id="cChoices"></div><div class="fb" id="cFb" hidden></div>
+<button class="btn" id="cNext" hidden>Next case</button>
+</article></div>
+</aside>
+</div></main>
+
+<style>
+.ref{border-top:1px solid var(--line)}
+.refg{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px}
+@media(max-width:900px){.refg{grid-template-columns:minmax(0,1fr);gap:28px}}
+.ref h2{font-size:28px;font-weight:700}.ref h3{font-size:18px;margin-top:22px}
+.ref ul{padding-left:1.1em;margin:.6em 0 0}.ref li{margin:.35em 0}
+.small{font-size:13px;color:var(--mut);margin-top:18px}
+.ref td:first-child{white-space:nowrap}td:first-child{font-weight:600}
+</style>
+<section class="band ref"><div class="wrap refg">
+<div><h2>BLUE protocol at a glance</h2>
+<p class="mut">For a spontaneously breathing adult in acute respiratory failure: anterior points first, then the leg veins, then PLAPS.</p>
+<table class="stack"><thead><tr><th>Profile</th><th>Findings</th><th>Points to</th></tr></thead><tbody>
+<tr><td>A-profile</td><td>Anterior sliding with A-lines, no DVT, no PLAPS finding</td><td>COPD or asthma</td></tr>
+<tr><td>A-profile + DVT</td><td>Anterior A-profile with a non-compressible leg vein</td><td>Pulmonary embolism</td></tr>
+<tr><td>A-profile + PLAPS</td><td>No DVT, consolidation or effusion at the PLAPS point</td><td>Pneumonia</td></tr>
+<tr><td>A′-profile</td><td>A-lines without sliding; a lung point confirms (none found: further imaging)</td><td>Pneumothorax</td></tr>
+<tr><td>B-profile</td><td>Bilateral anterior B-lines with sliding</td><td>Cardiogenic pulmonary edema</td></tr>
+<tr><td>B′, A/B or C</td><td>B-lines without sliding; B-lines on one side only; anterior consolidation</td><td>Pneumonia</td></tr>
+</tbody></table></div>
+<div><h2>Where to scan</h2>
+<ul>
+<li><b>Upper BLUE point:</b> place two hands (patient-sized) on the chest, upper little finger under the clavicle, fingertips at the midline; the point lies at the base of the middle and ring fingers of the upper hand.</li>
+<li><b>Lower BLUE point:</b> the middle of the palm of the lower hand.</li>
+<li><b>PLAPS point:</b> a horizontal line from the lower BLUE point meeting the posterior axillary line, as far back as the bed allows.</li>
+<li><b>Leg veins:</b> compress the common femoral and popliteal veins whenever the anterior lung shows an A-profile.</li>
+</ul>
+<h3>B-line or not?</h3>
+<p>A true B-line arises from the pleural line, is laser-like and hyperechoic, reaches the bottom of the screen without fading, erases A-lines and moves with sliding.</p>
+<p class="small">All images are procedurally generated simulations, not patient recordings. Lichtenstein DA, Mezière GA. Relevance of lung ultrasound in the diagnosis of acute respiratory failure: the BLUE protocol. Chest 2008;134:117–125. Volpicelli G, et al. International evidence-based recommendations for point-of-care lung ultrasound. Intensive Care Med 2012;38:577–591. Copetti R, et al. Chest sonography: a useful tool to differentiate acute cardiogenic pulmonary edema from acute respiratory distress syndrome. Cardiovasc Ultrasound 2008;6:16.</p>
+</div>
+</div></section>
+
+<style>
+/* instrument restyle: flat keys, thin rules, small radii */
+.main{gap:16px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.console{background:var(--con);border:1px solid var(--line);border-radius:4px;box-shadow:none;padding:6px}
+.screen{border-radius:2px;border-color:#182025;padding:2px;gap:2px}
+.ctl{padding:10px 4px 2px;gap:8px 14px}
+.seg{border-radius:4px;background:#0f1417;border-color:#263036;padding:2px}
+.seg button{border-radius:2px;font-size:14px;font-weight:500;color:#a9b6bc}
+.seg button[aria-pressed=true]{background:#22313a;color:#eef6f8;box-shadow:inset 0 -2px 0 var(--acc)}
+.tg{border-radius:4px;font-size:14px;font-weight:500;background:#0f1417;border-color:#263036;color:#a9b6bc;min-height:40px}
+.tg[aria-pressed=true]{background:#1b313a;border-color:var(--acc);color:#eef6f8}
+.rg{font-size:13px;color:#8a979e}.rg output{font-family:'IBM Plex Sans Condensed',sans-serif}
+.hint{color:#66747b;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px 18px}
+.card h2{font-size:19px;font-weight:600;line-height:1.2}.card h3{font-size:15px;font-weight:600}
+.dl dt{color:var(--acc2);font-size:12.5px;font-weight:600}.dl dd{color:#c8d2d6}
+.chips{gap:4px}
+.chip{border-radius:3px;min-height:36px;font-size:13.5px;font-weight:500;background:#12181b;border-color:#263036;color:#b6c2c7;padding:0 12px}
+.chip:hover{border-color:#3b4a52}
+.chip[aria-pressed=true]{background:#1b313a;border-color:var(--acc);color:#eef6f8}
+.ch{border-radius:3px;background:#12181b;border-color:#263036;font-size:14px;color:#d3dcdf}
+.ch:hover:not(:disabled){border-color:#4a5c64}
+.fb{border-radius:0 3px 3px 0;background:#12181b}
+.btn{border-radius:3px;background:var(--acc);color:#061a1f;font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.vein{border-radius:3px;background:#12181b;border-color:#263036;font-weight:500;color:#d3dcdf}
+.try{border-radius:0 3px 3px 0;background:#12181b;border-left:3px solid var(--acc);color:#c8d2d6}
+.score{font-family:'IBM Plex Sans Condensed',sans-serif}
+.tor{fill:#182025;stroke:#5b6b73}.ln{stroke:#5b6b73}
+.ref{background:#0a0d0f;border-top:1px solid var(--line)}
+.ref h2{font-size:19px;font-weight:600}.ref h3{font-size:15px}
+.ref p,.ref li{color:#c0cbd0}
+th{color:#7d8b92}
+</style>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const BW=360,BH=290,MW=360,MH=290,PL=1.7,WL=4.6;let CR=4.5,CA=.38,SC=.62;
+
+/* ---------- teaching content ---------- */
+const PATS=[
+{id:'normal',short:'Normal',name:'Normal lung: A-lines with sliding',
+bm:'Bat sign (two rib shadows with the pleural line between them), lung sliding along the pleural line, and A-lines: horizontal reverberations at multiples of the skin-to-pleura distance.',
+mm:'Seashore sign: static horizontal “waves” above the pleural line, granular “sand” below it.',
+mean:'The pleural layers are apposed at this point and the lung is aerated. Sliding here excludes pneumothorax under the probe.',
+pit:'An A-profile does not mean the lungs are well: it is also the pattern of PE, COPD and asthma. Sliding can be subtle with emphysema or small tidal volumes.',
+score:'0',key:'Sliding plus A-lines, with a seashore sign on M-mode.',
+tip:'Put the M-mode line between the ribs and compare the static tissue above the pleural line with the moving sand below.'},
+{id:'ptx',short:'Pneumothorax',name:'Pneumothorax: no sliding',
+bm:'The pleural line is visible but motionless. A-lines persist, often prominent. There are no B-lines and no lung pulse.',
+mm:'Barcode (stratosphere) sign: horizontal lines above and below the pleural line, with no sand.',
+mean:'Air separates the pleural layers. Absent sliding is sensitive but not specific; finding a lung point confirms the diagnosis.',
+pit:'Sliding is also abolished by apnea, mainstem intubation, pleurodesis, adhesions, ARDS and bullae. A single B-line or a lung pulse rules out pneumothorax at that spot.',
+score:'Not scored',key:'No sliding, A-lines only, barcode on M-mode, and no B-lines or lung pulse.',
+tip:'Compare the M-mode with the normal pattern: the sand has turned into a barcode.'},
+{id:'lpoint',short:'Lung point',name:'Lung point',
+bm:'At one spot on the chest wall, a sliding lung pattern moves in and out of view with each breath, replacing the static pneumothorax pattern.',
+mm:'Seashore and barcode patterns alternate in time with respiration.',
+mean:'The edge of the pneumothorax, and highly specific for it. The more lateral or posterior the lung point, the larger the pneumothorax tends to be.',
+pit:'Absent when the lung is completely collapsed. Do not confuse it with the heart or diaphragm moving into view at the lung edges.',
+score:'Not scored',key:'Sliding and non-sliding patterns alternate at one spot with each breath.',
+tip:'Leave the M-mode line in the middle and watch seashore and barcode take turns.'},
+{id:'blines',short:'B-lines',name:'B-lines (interstitial syndrome)',
+bm:'Three or more B-lines between two ribs: hyperechoic, laser-like vertical artifacts arising from the pleural line, reaching the bottom of the screen without fading, erasing A-lines and moving with sliding.',
+mm:'The seashore sign is preserved because sliding is present; vertical artifacts cross the sand.',
+mean:'Thickened interlobular septa or alveolar fluid. Diffuse bilateral anterior B-lines with sliding (B-profile) point to cardiogenic pulmonary edema.',
+pit:'Short comet tails that fade and leave A-lines intact are not B-lines. A few B-lines in the dependent bases can be normal. Focal B-lines suggest pneumonia or contusion.',
+score:'1 for well-separated B-lines; 2 when coalescent',key:'Laser-like vertical lines from the pleura to the edge of the screen that erase A-lines and move with sliding.',
+tip:'Count the B-lines between the two ribs. Three or more makes this intercostal space positive.'},
+{id:'effusion',short:'Effusion',name:'Pleural effusion',
+bm:'An anechoic space bounded by the pleural line, the two rib shadows and the deeper lung line (quad sign), with compressed, atelectatic lung beneath.',
+mm:'Sinusoid sign: the lung line moves toward the pleural line on inspiration.',
+mean:'Free pleural fluid. Look in dependent zones (PLAPS) first. Echogenic content, swirling or septations suggest an exudate or hemothorax; anechoic fluid can be either.',
+pit:'Identify the diaphragm so ascites or a subphrenic collection is not called an effusion. In the coronal flank view, a spine visible above the diaphragm (spine sign) supports fluid.',
+score:'Score the underlying lung',key:'An anechoic space between the pleural line and the lung line, with a sinusoid on M-mode.',
+tip:'Switch to the curvilinear probe and increase the depth, then watch the lung line approach the pleura on inspiration.'},
+{id:'consol',short:'Consolidation',name:'Consolidation',
+bm:'Tissue-like (hepatized) lung under the pleura, an irregular deep border with aerated lung (shred sign) and bright air bronchograms.',
+mm:'Not needed for diagnosis; it shows a tissue texture rather than sand.',
+mean:'Alveolar filling. Dynamic air bronchograms that move with inspiration favor pneumonia over resorptive atelectasis. Anterior consolidation is the C-profile; posterolateral consolidation is a PLAPS finding.',
+pit:'Static air bronchograms occur in pneumonia too. Consolidations that do not reach the pleura are invisible to lung ultrasound.',
+score:'3',key:'Tissue-like lung with a shredded deep border and air bronchograms that move with breathing.',
+tip:'Watch the bright air bronchograms shift with each breath: that is what makes them dynamic.'},
+{id:'cplx',short:'Complex effusion',name:'Complex effusion (hemothorax, empyema)',
+bm:'A pleural collection divided by curving, ribbon-like septations into loculated pockets. Some pockets stay nearly anechoic; others fill with a fine, slowly swirling haze of punctiform echoes (plankton sign).',
+mm:'Loculation dampens the sinusoid sign; debris shows as faint specks drifting across the fluid band.',
+mean:'An exudate. After trauma or a procedure, think hemothorax; with a parapneumonic picture, think complicated effusion or empyema. A pleural-fluid hematocrit at least half the blood hematocrit defines hemothorax.',
+pit:'Echogenic fluid can be mistaken for consolidation, liver or spleen: look for swirling motion and identify the diaphragm. An anechoic effusion does not exclude an exudate.',
+score:'Score the underlying lung',key:'Swirling punctiform debris and a web of thin septations within the pleural fluid.',
+tip:'Toggle Freeze on and off: the drifting particles and swaying strands are what separate fluid from solid tissue.'},
+{id:'flankN',short:'Flank: normal',name:'Flank view: normal lung base',
+bm:'Probe in the posterior axillary line, coronal plane, marker toward the head. The diaphragm is a bright curved line over the liver or spleen. Above it, aerated lung shows a mirror image of the liver and slides down over it on inspiration (curtain sign). The spine stops at the diaphragm.',
+mm:'Not needed; watch the curtain move on B-mode.',
+mean:'No effusion and no consolidation at the lung base: a negative PLAPS point.',
+pit:'The mirror image of the liver above the diaphragm is normal, not consolidation. Always find the diaphragm before calling anything above or below it.',
+score:'0',key:'A curtain sign and a mirror image above the diaphragm, with the spine ending at the diaphragm.',
+tip:'Watch the lung curtain slide toward the liver on inspiration and hide it near the probe.'},
+{id:'flankE',short:'Flank: effusion',name:'Flank view: pleural effusion',
+bm:'Anechoic fluid above the diaphragm, the spine visible through it (spine sign), and a tongue of compressed, atelectatic lung waving in the fluid. The curtain and the mirror image are gone.',
+mm:'An M-mode line through the floating lung shows the sinusoid sign.',
+mean:'Free pleural fluid in the dependent costophrenic recess, the most sensitive place to find it.',
+pit:'Fluid below the diaphragm is ascites or a subphrenic collection, not pleural. Clot or consolidated lung can look like tissue: look for the spine sign and for motion.',
+score:'Score the underlying lung',key:'The spine visible above the diaphragm, with a floating lung tongue in anechoic fluid.',
+tip:'Compare with the normal flank view: the mirror image and curtain disappear and the spine continues above the diaphragm.'},
+{id:'flankC',short:'Flank: complex',name:'Flank view: loculated effusion',
+bm:'Fluid above the diaphragm divided by ribbon-like septations into pockets, some hazy with slowly swirling debris, with a tongue of lung and the spine visible through the fluid.',
+mm:'Loculation damps the movement of the floating lung.',
+mean:'Complicated parapneumonic effusion, empyema or hemothorax. The flank view shows how far the loculations reach toward the diaphragm.',
+pit:'Septations can be missed in a single plane or at high gain: sweep through the whole collection.',
+score:'Score the underlying lung',key:'Septated, partly echogenic fluid above the diaphragm with a visible spine.',
+tip:'Turn the gain up and down and see how the hazy pockets and septations change.'},
+{id:'plankton',short:'Plankton sign',name:'Plankton sign',
+bm:'Flank view of a pleural effusion filled with countless tiny echoes that swirl and tumble in slow eddies, jolted with each heartbeat and drifting with each breath. The diaphragm, the spine sign and a tongue of compressed lung are seen as in a simple effusion; there are no septations.',
+mm:'Particles crossing the M-mode line leave scattered, slanted bright specks across the fluid band.',
+mean:'Echogenic, swirling fluid means an exudate: hemothorax, empyema or complicated parapneumonic effusion, or a malignant effusion. It favors a diagnostic (and often therapeutic) tap. Transudates, such as heart failure effusions, are usually anechoic, although anechoic fluid can still be an exudate.',
+pit:'Too much gain makes simple fluid look speckled: turn the gain down; true plankton persists as discrete moving points. A thin rim of fluid with reverberation can mimic debris. Find the diaphragm so ascites with debris is not called pleural.',
+score:'Score the underlying lung',key:'Myriad tiny echoes swirling inside the pleural fluid.',
+tip:'Toggle Freeze: frozen, the particles look like faint speckle; in motion the swirl is unmistakable. Then lower the gain and watch them persist.'},
+{id:'pulse',short:'Lung pulse',name:'Lung pulse',
+bm:'No lung sliding, but the pleural line flickers subtly in time with the heartbeat.',
+mm:'A barcode-like background interrupted by faint vertical artifacts at the cardiac rate.',
+mean:'The lung touches the chest wall but is not ventilated: mainstem intubation (opposite side), complete atelectasis or apnea. It rules out pneumothorax at that spot.',
+pit:'Easy to miss at high gain or with a fast, low-amplitude heartbeat. Use M-mode and compare with the other side.',
+score:'Not scored',key:'No sliding, but a flicker of the pleural line in time with the heartbeat.',
+tip:'Watch the M-mode for faint vertical lines about once every 0.8 s, the simulated heart rate.'},
+{id:'ards',short:'ARDS pattern',name:'ARDS pattern',
+bm:'Non-homogeneous B-lines with spared areas, a thickened, irregular pleural line, small subpleural consolidations and reduced sliding.',
+mm:'Reduced sand below the pleural line.',
+mean:'Inflammatory, non-cardiogenic edema. Patchiness, spared areas and pleural abnormalities favor ARDS over cardiogenic edema, where B-lines are homogeneous and the pleural line smooth.',
+pit:'Pneumonia and ARDS overlap. Use the whole examination, and echocardiography, rather than one window.',
+score:'2 for coalescent B-lines; 3 where consolidated',key:'Patchy B-lines, an irregular pleural line, subpleural consolidations and spared areas.',
+tip:'Move the M-mode line from the spared area on the right to the B-line cluster and compare.'}];
+const PI=Object.fromEntries(PATS.map(p=>[p.id,p]));
+const FRIBS=[[.2,.09,-.45,3],[.7,.1,-.5,9]];
+const PRE={normal:{slide:1,a:.6},ptx:{slide:0,a:.85},lpoint:{lp:1},
+blines:{slide:1,a:.1,bl:[[.32,.011],[.44,.013],[.56,.012],[.69,.011]]},
+effusion:{slide:0,eff:2.5},cplx:{slide:0,eff:3.4,cx:1},consol:{slide:1,cons:1},pulse:{slide:0,a:.7,pulse:1},
+flankN:{fl:1,pd:1.6,org:'Liver',ribs:FRIBS},flankE:{fl:1,pd:1.6,eff:1,org:'Liver',ribs:FRIBS},flankC:{fl:1,pd:1.6,eff:1,cx:1,org:'Liver',ribs:FRIBS},plankton:{fl:1,pd:1.6,eff:1,pk:1,dsh:3.2,org:'Liver',ribs:[[.07,.08,-.45,3],[.93,.09,-.5,9]]},
+flankNL:{fl:1,pd:1.6,org:'Spleen',ribs:FRIBS},flankEL:{fl:1,pd:1.6,eff:1,org:'Spleen',ribs:FRIBS},
+ards:{slide:.35,irr:1,a:.25,bl:[[.36,.013],[.42,.014],[.46,.02],[.505,.018],[.55,.012],[.62,.012]],sub:[[.36,.045,.32],[.62,.035,.24]]},
+bprime:{slide:0,a:.1,bl:[[.33,.011],[.45,.012],[.58,.012],[.7,.011]]}};
+const MS={flankN:'Curtain sign',flankNL:'Curtain sign',flankE:'Sinusoid sign',flankEL:'Sinusoid sign',flankC:'Damped motion',plankton:'Sinusoid sign, drifting specks',normal:'Seashore sign',ptx:'Barcode (stratosphere) sign',lpoint:'Seashore alternating with barcode',blines:'Seashore sign, sliding preserved',effusion:'Sinusoid sign',cplx:'Damped sinusoid, drifting debris',consol:'Tissue pattern, no sand',pulse:'Lung pulse on a barcode',ards:'Reduced sliding',bprime:'No sliding'};
+const FIND={flankN:'Flank view: curtain sign, no effusion',flankNL:'Flank view: curtain sign, no effusion',flankE:'Flank view: effusion, spine sign',flankEL:'Flank view: effusion, spine sign',flankC:'Flank view: loculated, echogenic effusion',plankton:'Flank view: effusion with swirling echoes (plankton sign)',normal:'A-lines with sliding',ptx:'A-lines, no sliding',lpoint:'Lung point',blines:'B-lines with sliding',effusion:'Effusion',cplx:'Complex effusion, echogenic and septated',consol:'Consolidation, dynamic air bronchograms',pulse:'No sliding, lung pulse',ards:'Patchy B-lines, irregular pleura',bprime:'B-lines, no sliding'};
+const ZN=[['ru','Right upper BLUE',84,84,'U'],['rl','Right lower BLUE',80,142,'L'],['rp','Right PLAPS',46,196,'P'],['lu','Left upper BLUE',156,84,'U'],['ll','Left lower BLUE',160,142,'L'],['lp','Left PLAPS',194,196,'P']];
+const DX=[['copd','COPD or asthma exacerbation'],['pe','Pulmonary embolism'],['ptx','Pneumothorax'],['edema','Cardiogenic pulmonary edema'],['pna','Pneumonia'],['ards','ARDS'],['msi','Right mainstem intubation'],['hemo','Hemothorax']];
+const CMP=[
+{ids:['blines','ards'],n:['Cardiogenic edema','ARDS'],t:'Cardiogenic edema vs ARDS',rows:[['B-lines','Homogeneous and diffuse, usually bilateral','Non-homogeneous, with spared areas'],['Pleural line','Thin and smooth','Thickened, irregular, fragmented'],['Sliding','Preserved','Reduced or absent'],['Subpleural consolidations','Absent','Common'],['Echocardiography','Often reduced LV function or raised filling pressures','Often normal LV function'],['With treatment','B-lines often fall within hours of decongestion','B-lines change slowly']],tip:'Look at the pleural line first: smooth versus ragged is often the quickest discriminator.'},
+{ids:['ptx','pulse'],n:['Pneumothorax','Lung pulse'],t:'Pneumothorax vs lung pulse',rows:[['Sliding','Absent','Absent'],['Pleural line motion','None','Faint flicker at the heart rate'],['M-mode','Pure barcode','Barcode with faint cardiac-timed vertical lines'],['Lung point','May be found','Never'],['Meaning','Air between the pleural layers','Lung against the chest wall but not ventilated']],tip:'Both lack sliding. Look for the heartbeat at the pleural line before calling a pneumothorax, especially after intubation.'},
+{ids:['effusion','cplx'],n:['Simple effusion','Complex effusion'],t:'Simple vs complex effusion',rows:[['Content','Anechoic','Echogenic particles that swirl'],['Septations','None','Thin mobile strands; may loculate'],['Likely fluid','Transudate or exudate','Exudate: complicated parapneumonic effusion, empyema or hemothorax'],['Next step','Diagnostic tap if the cause is unclear','Tap (with hematocrit after trauma) and consider drainage']],tip:'An anechoic effusion can still be an exudate; only the complex features point firmly one way.'},
+{ids:['normal','ptx'],n:['Normal','Pneumothorax'],t:'Normal lung vs pneumothorax',rows:[['Sliding','Present','Absent'],['A-lines','Present','Present, often prominent'],['B-lines','None or a few','Never'],['M-mode','Seashore sign','Barcode sign']],tip:'A-lines appear in both: the difference is entirely in the motion. Freeze both and see how little a still frame tells you.'}];
+const all=p=>({ru:p,rl:p,rp:p,lu:p,ll:p,lp:p});
+const NV0='Common femoral and popliteal veins compress fully on both sides.';
+const CASES=[
+{t:'Worsening breathlessness',v:'A 71-year-old man with severe COPD has three days of more sputum and wheeze. RR 28, SpO₂ 86% on room air, BP 142/80, afebrile. Prolonged expiration with diffuse wheeze.',z:all('normal'),vn:NV0,dx:'copd',why:'Bilateral A-profile with sliding, no DVT and nothing at PLAPS: the BLUE protocol points to COPD or asthma. A-lines show aerated anterior lung; they cannot show bronchospasm itself.'},
+{t:'Sudden dyspnea after surgery',v:'A 58-year-old woman, day 5 after hip arthroplasty, becomes suddenly breathless. HR 118, SpO₂ 88% on room air, BP 104/68. Lungs clear on auscultation.',z:all('normal'),vn:'The left common femoral vein does not compress and contains echogenic material.',dx:'pe',why:'A dry, aerated A-profile everywhere plus a DVT: the BLUE protocol suggests pulmonary embolism. Next: echocardiography for RV strain, and CT pulmonary angiography if stable.'},
+{t:'Pleuritic pain at rest',v:'A 24-year-old tall, thin man felt sudden right-sided chest pain and breathlessness while sitting at his desk. HR 104, SpO₂ 93%. Reduced breath sounds on the right.',z:{ru:'ptx',rl:'lpoint',rp:'normal',lu:'normal',ll:'normal',lp:'normal'},vn:NV0,dx:'ptx',why:'No sliding with A-lines at the right upper point (A′-profile) and a lung point at the lower BLUE point confirm pneumothorax. An anterior lung point with preserved lateral sliding suggests a small one; compare with case 8.'},
+{t:'Orthopnea and hypertension',v:'A 79-year-old woman with ischemic cardiomyopathy (EF 25%) has two nights of orthopnea. BP 186/98, RR 30, SpO₂ 85%. Bilateral crackles and a raised JVP.',z:{ru:'blines',rl:'blines',rp:'effusion',lu:'blines',ll:'blines',lp:'effusion'},vn:NV0,dx:'edema',why:'Bilateral anterior B-lines with preserved sliding (B-profile) indicate cardiogenic pulmonary edema, and bilateral effusions support it. The B-lines are homogeneous and the pleural line smooth.'},
+{t:'Fever and productive cough',v:'A 63-year-old man has four days of fever, productive cough and right-sided pleuritic pain. T 39.1 °C, RR 26, SpO₂ 90%. Bronchial breathing at the right base.',z:{ru:'normal',rl:'normal',rp:'consol',lu:'normal',ll:'normal',lp:'normal'},vn:NV0,dx:'pna',why:'Anterior A-profile with sliding, no DVT and a PLAPS finding (right posterolateral consolidation with dynamic air bronchograms): the BLUE protocol points to pneumonia.'},
+{t:'Hypoxemia after pancreatitis',v:'A 46-year-old woman with severe acute pancreatitis is intubated on day 2 for worsening hypoxemia. PaO₂/FiO₂ 120 on PEEP 10. Echocardiography shows normal LV function.',z:{ru:'ards',rl:'normal',rp:'consol',lu:'ards',ll:'ards',lp:'consol'},vn:NV0,dx:'ards',why:'Patchy B-lines with a spared area, irregular pleura, subpleural and dependent consolidations, normal LV function and a clear risk factor: an ARDS pattern. The BLUE protocol was built for spontaneously breathing patients; this case shows the ventilated ICU picture.'},
+{t:'Desaturation after intubation',v:'A 67-year-old man was just intubated for airway protection after a seizure. SpO₂ falls from 98% to 89% over five minutes. BP is stable and peak pressures are only mildly raised.',z:{ru:'normal',rl:'normal',rp:'normal',lu:'pulse',ll:'pulse',lp:'pulse'},vn:'Not needed here, but both sides compress fully.',dx:'msi',why:'The left side has no sliding, but a lung pulse shows the visceral pleura is against the chest wall, so this is not a pneumothorax. An unventilated left lung after intubation means a right mainstem tube: withdraw it and recheck for bilateral sliding.'},
+{t:'Motorcycle crash, hypotensive',v:'A 34-year-old motorcyclist arrives supine on a backboard after a high-speed crash, with bruising over the left chest wall. HR 124, BP 94/60, SpO₂ 88% on a non-rebreather. The chest radiograph is not back yet.',z:{ru:'normal',rl:'normal',rp:'normal',lu:'ptx',ll:'ptx',lp:'lpoint'},vn:NV0,dx:'ptx',why:'No sliding at both left anterior points and a lung point only at the PLAPS point: a large pneumothorax. In a supine patient air collects anteriorly first, so a lung point this far posterior means much of the lung has fallen away from the chest wall. With hypotension, treat it as possible tension: decompress without waiting for imaging.'},
+{t:'Fall on an anticoagulant',v:'A 72-year-old man taking apixaban fell onto the right side of his chest 6 hours ago. Radiograph shows two right rib fractures. HR 112, BP 98/62, SpO₂ 92%. Dull to percussion at the right base.',z:{ru:'normal',rl:'normal',rp:'cplx',lu:'normal',ll:'normal',lp:'normal'},vn:NV0,dx:'hemo',why:'Anterior sliding excludes pneumothorax at those points. At the right PLAPS point, an effusion with echogenic, swirling content and septations after chest trauma on an anticoagulant is a hemothorax until proven otherwise. Its motion separates it from consolidation. Next: tube thoracostomy and anticoagulant reversal per your trauma protocol.'}];
+
+for(const K of CASES){if(K.z.rp==='normal')K.z.rp='flankN';if(K.z.lp==='normal')K.z.lp='flankNL';if(K.z.rp==='effusion')K.z.rp='flankE';if(K.z.lp==='effusion')K.z.lp='flankEL';if(K.z.rp==='cplx')K.z.rp='flankC'}
+/* ---------- state ---------- */
+const st={libPat:'normal',cr:{mode:null},foc:null,sc:{ci:0,x:9,y:18,rot:0,tilt:0,rock:0,ans:null,rev:false,inb:true},dr:{id:null,t0:0,done:0,seen:{}},th:{sc:0,spot:null,seen:{},cd:false,mark:null,show:false},cmp:0,tab:'patterns',pat:'normal',depth:8,gain:1,mm:false,xm:.5,lab:true,frz:false,blank:false,q:{cur:null,ans:null,n:0,ok:0},c:{i:0,zone:null,seen:{},vein:false,ans:null}};
+let LIN=false,S=PRE.normal,P0=PL;
+const setS=p=>{S=p;P0=p.pd||PL};
+
+/* ---------- speckle: complex Gaussian scatterers blurred by an anisotropic PSF, envelope-detected ---------- */
+const N=512,NM=511,SPK=new Float32Array(N*N),R=new Float32Array(65536),NV=new Float32Array(512);
+{const gs=()=>Math.sqrt(-2*Math.log(Math.random()||1e-9))*Math.cos(6.2832*Math.random());
+ const re=new Float32Array(N*N),im=new Float32Array(N*N),tr=new Float32Array(N*N),ti=new Float32Array(N*N);
+ for(let i=0;i<N*N;i++){re[i]=gs();im[i]=gs()}
+ const ker=(sg,r)=>{const k=[];let s=0;for(let i=-r;i<=r;i++){const v=Math.exp(-i*i/(2*sg*sg));k.push(v);s+=v}return k.map(v=>v/s)};
+ const kx=ker(1.9,5),ky=ker(.9,3);let m=0;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){let a=0,b=0;for(let k=-5;k<=5;k++){const j=y*N+((x+k)&NM),w=kx[k+5];a+=re[j]*w;b+=im[j]*w}tr[y*N+x]=a;ti[y*N+x]=b}
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){let a=0,b=0;for(let k=-3;k<=3;k++){const j=((y+k)&NM)*N+x,w=ky[k+3];a+=tr[j]*w;b+=ti[j]*w}const e=Math.pow(a*a+b*b,.33);SPK[y*N+x]=e;m+=e}
+ m/=N*N;for(let i=0;i<N*N;i++)SPK[i]/=m;
+ let rm=0;for(let i=0;i<65536;i++){const a=gs(),b=gs();R[i]=Math.sqrt(a*a+b*b);rm+=R[i]}rm/=65536;for(let i=0;i<65536;i++)R[i]/=rm;
+ for(let i=0;i<512;i++)NV[i]=Math.round(Math.random()*255)/127.5-1}
+const sp=(u,v)=>SPK[(((v|0)&NM)<<9)|((u|0)&NM)];
+const spl=(u,v)=>{const i=Math.floor(u),j=Math.floor(v),fu=u-i,fv=v-j,r0=(j&NM)<<9,r1=((j+1)&NM)<<9,a=SPK[r0|(i&NM)],b=SPK[r0|((i+1)&NM)],c=SPK[r1|(i&NM)],d=SPK[r1|((i+1)&NM)];return(a+(b-a)*fu)*(1-fv)+(c+(d-c)*fu)*fv};
+const G=(d,c,w)=>{const z=(d-c)/w;return Math.exp(-z*z)};
+const n1=x=>{const i=Math.floor(x),f=x-i,a=NV[i&511],b=NV[(i+1)&511];return a+(b-a)*f*f*(3-2*f)};
+const cl=x=>x<0?0:x>1?1:x;
+/* 'boiling' speckle: two speckle layers cross-fade on a triangle wave and each re-seeds while invisible, so the texture
+   decorrelates continuously (no frame-to-frame noise, no streaming) - the shimmer of the visceral pleura */
+const hq=k=>{const v=Math.sin(k*127.1+311.7)*43758.5453;return v-Math.floor(v)};
+const boil=(u,v,f)=>{const a=F.t*f,k=Math.floor(a),fa=a-k,wa=1-Math.abs(2*fa-1),wz=1-wa,kb=Math.floor(a+.5),
+ sa=sp(u+hq(k)*512,v+hq(k+.37)*512),sb=sp(u+hq(kb+17.3)*512,v+hq(kb+9.1)*512);return 1+(wa*(sa-1)+wz*(sb-1))/Math.sqrt(wa*wa+wz*wz)};
+/* plankton sign: myriad tiny echoes carried by slow eddies in the fluid (cellular debris, fibrin, blood), jolted by each
+   heartbeat. A stream-function flow field advects a sparse speckle texture with two cross-faded flow-map layers. */
+const pkV=(X,z,t)=>{const a=.7*X+.06*t,b=.7*z+.04*t+1,s=1+.12*Math.sin(t*7.66);return[.45*Math.sin(a)*Math.cos(b)*s+.16*Math.sin(t*1.745),-.45*Math.cos(a)*Math.sin(b)*s+.1*Math.sin(t*1.745+1)]};
+const pkG=d=>{const g=cl((d-P0-.4)/9.5);return .06+1.9*Math.pow(g,1.4)};
+function plank(X,d){const t=F.t,w0=pkV(X,d,t);let c=0,sp2=0,ww=0;
+ for(let i=0;i<2;i++){const ph=t/3+i*.5,k=Math.floor(ph),f=ph-k,w=1-Math.abs(2*f-1),dt=f*3,px=X-w0[0]*dt,pz=d-w0[1]*dt,ox=hq(k*2+i)*300,oz=hq(k*2+i+.5)*300;
+  c+=w*(sp(px*14+ox,pz*19+oz)-1);ww+=w*w;sp2+=w*Math.max(0,sp(px*11+ox+77,pz*13+oz+41)-(1.75-.45*cl((d-P0)/9)))}
+ return .014*Math.pow(Math.max(0,1+c/Math.sqrt(ww)),1.6)+.05*sp2}
+const SLX=1.6,micro=t=>.0035*Math.sin(t*7.5)+.0018*Math.sin(t*19+1)+.0012*Math.sin(t*31+2);
+const DR=55,toG=(A,gd)=>{const v=(Math.log(A+1e-7)*8.6859+gd+DR-3)/DR;const w=v<=0?0:v>=1?1:v;return 255*(.02+.93*w*(.72+.28*w))};
+
+/* ---------- scene (linear echo amplitude; 1 = strong specular reflector) ---------- */
+const F={br:0,vel:0,off:0,pulse:0,E:0,lpx:.5,t:0,ju:0,jv:0,aw:[1,.25,.07,.02]};
+function cf(t){const ph=2*Math.PI*t/3.6;F.br=.5-.5*Math.cos(ph);F.vel=Math.abs(Math.sin(ph));F.off=.055*F.br;const z=((t%.82)/.82-.12)/.06;F.pulse=Math.exp(-z*z);F.E=(S.eff||0)*(1-(S.cx?.15:.38)*F.br);F.lpx=.42+.22*F.br;F.t=t}
+const HV=[[.35,1.2,.25],[.62,2,.18],[.45,2.9,.3],[.72,3.4,.22]],SEP=[[.38,0],[.55,2],[.66,4]],CT=[.34,.5,.62];
+const AB=[[.36,.6,.045,.3],[.47,.95,.055,-.2],[.56,.5,.03,.15],[.63,1.05,.04,.4],[.42,1.25,.03,-.5],[.3,1.0,.02,.6],[.52,.75,.02,-.4],[.68,.7,.025,.1],[.5,1.3,.02,.2],[.4,.4,.018,0]];
+const sepX=(q,d,LL)=>{const r=cl((d-P0)/Math.max(.1,LL-P0)),e=4*r*(1-r);return q[0]+e*(.015*Math.sin(q[1]*1.7)+.005*Math.sin(F.t*.5+q[1]))+.006*F.br*r};
+const nvi=k=>NV[((k%512)+512)%512];
+function worley(px,py){const ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy;let f1=9,f2=9,id=0;
+ for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const k=(ix+i)*37+(iy+j)*101,h=(nvi(k)+1)/2,h2=(nvi(k+211)+1)/2;
+  const rx=i+h*.8+.1+.06*Math.sin(F.t*.4+6.28*h)-fx,ry=j+h2*.8+.1+.06*Math.sin(F.t*.4+6.28*h2)-fy,dd=rx*rx+ry*ry;
+  if(dd<f1){f2=f1;f1=dd;id=(nvi(k+389)+1)/2}else if(dd<f2)f2=dd}
+ return[Math.sqrt(f1),Math.sqrt(f2),id]}
+/* complex effusion: thin hyperechoic septa forming a spider-web of loculi; each loculus has its own echogenicity
+   and its own slow debris drift (plankton sign); debris is denser in the dependent part */
+function septA(x,d,lc,LL){const rl=cl((d-P0)/Math.max(.1,LL-P0)),qx=(x-.5)*lc/1.8,qy=(d-P0)/1.3,wx=qx+.35*n1(qy*1.3+2)+.12*n1(qy*3.7+9),wy=qy+.35*n1(qx*1.5+5)+.12*n1(qx*3.9+1),W=worley(wx+3.7,wy-.25*F.br*rl/1.3+1.3),z=(W[1]-W[0])/(.1+.025*n1(qx*4.7+qy*3.3));
+ return[Math.exp(-z*z*z*z)*cl(.7+.9*n1(qx*2.1+qy*1.7))*(.72+.28*n1(qx*6.3-qy*5.1+3)),W[2],rl]}
+function cplxA(x,d,lc,LL,u0,v){const[sv,id,rl]=septA(x,d,lc,LL),dir=id*6.283,spd=2+3*id;
+ const g=sp(u0*.9+F.t*spd*Math.cos(dir),v*.9+F.t*spd*Math.sin(dir)),lv=id<.45?.0022:.004+.03*(id-.45)*(.6+.4*rl);
+ return[lv*.3,lv*.7*g+(g>2.3?.03*(g-2.3):0)+.07*sv*(.3+.7*spl(u0*.7,v*.7))]}
+const ss=(a,b,x)=>{const t=cl((x-a)/(b-a));return t*t*(3-2*t)};
+const Wf=(w,x)=>w?w[3]*ss(w[0]-w[2],w[0]+w[2],x)*(1-ss(w[1]-w[2],w[1]+w[2],x)):0;
+const shred=x=>P0+2.2+.5*n1(x*6+1)+.12*n1(x*17+3)+.1*F.br;
+const LLd=x=>P0+F.E*(.92+.25*(x-.5))-.3*Math.cos((x-.5)*2.6)+.3+.2*n1(x*3+2+F.t*.15)+.08*n1(x*9+1);
+const ATb=x=>LLd(x)+1.3+.45*n1(x*5+F.t*.2)+.15*n1(x*13+4);
+const plD=x=>(S.irr?P0+.07*n1(x*9)+.035*n1(x*31+7):P0)+.1*(1-(2*x-1)**2);
+const FL=[[.66,3,1,.16],[.8,2.4,4,.12],[1.22,3.3,7,.14],[1.4,2.7,2,.1]];
+const FAS=[[0.0,0.0,0.04,0.9,1.3,0.3,1.6],[0.1,0.015,0.04,0.7,2.1,0.22,1.1],[0.2,-0.01,0.05,0.8,3.7,0.34,1.4],[0.31,0.02,0.04,1.1,4.4,0.18,2.0],[0.4,0.0,0.05,0.6,5.9,0.3,1.2],[0.5,-0.025,0.04,0.9,6.6,0.2,1.7],[0.6,0.01,0.05,0.7,7.2,0.36,1.0],[0.71,-0.015,0.04,1.0,8.8,0.24,1.5],[0.82,0.02,0.04,0.8,9.5,0.3,1.3],[0.92,0.0,0.04,0.9,10.1,0.26,1.8]];
+/* chest wall, modelled on linear-probe clips: dark muscle and fat crossed by many thin, crisp, wavy, broken fascial planes
+   (some oblique), fine granular subcutaneous fat, bright skin line */
+function tissueA(x,d,u,v){const s=sp(u,v),X=(x-.5)*(LIN?WL:2*CA*(CR+d));
+ if(d<.1)return .06*s+.5*G(d,.03,.025)*(.6+.4*s);
+ const T=Math.max(.5,P0-.3);let fl=0;
+ for(const f of FAS){const y=.16+f[0]*T+f[1]*X+1.5*f[2]*n1(X*f[3]*.7+f[4]*17.7)+.02*n1(X*f[3]*3.1+f[4]*29.3);const g=G(d,y,.018);
+  if(g>.01)fl+=2.6*f[5]*g*cl(.5+1.2*n1(X*f[6]*.9+f[4]*37.3+11))*(.3+.7*cl(.55+.9*n1(X*7+f[4]*53.1)))*(.55+.45*s)}
+ const fat=d<.16+.04*n1(X*.8+3)?1:0;
+ let o=Math.sin(d*60+X*.2+2.2*n1(X*1.4+d*2)),o2=Math.sin(d*85-X*.12+2*n1(X*2+d*3+5));o*=o;o*=o;o*=o;o2*=o2;o2*=o2;o2*=o2;
+ const bg=fat?.03*s*(.6+.5*spl(u*.3,v*.3)):(.006+.018*Math.max(o,.7*o2)*(.4+.6*n1(X*5+d*9)))*s*(.5+.6*spl(u*.07+31,v*.12));
+ return bg+fl}
+/* coronal flank (PLAPS) view, marker to the head: screen left = cephalad (thorax), right = caudal (liver or spleen) */
+const SPD=()=>P0+10.8;
+const DCX=()=>8.2+(S.dsh||0)+.6*F.br,DCZ=()=>P0+9.65+.4*F.br,DRAD=11.25;
+const dDia=x=>{const X=(x-.5)*(LIN?WL:2*CA*(CR+P0+4)),q=DRAD*DRAD-(X-DCX())**2;return q>0?DCZ()-Math.sqrt(q):P0+30};
+/* organ positions follow the probe even where the diaphragm curve is held in view */
+const dDiaO=x=>{const X=(x-.5)*(LIN?WL:2*CA*(CR+P0+4)),c=8.2+(S.osh??(S.dsh||0))+.6*F.br,q=DRAD*DRAD-(X-c)**2;return q>0?DCZ()-Math.sqrt(q):P0+30};
+const diaN=(X,d)=>(d<=DCZ()?DRAD-Math.hypot(X-DCX(),d-DCZ()):X-(DCX()-DRAD)-.12*(d-DCZ())**2)+.06*n1(X*3+2);
+/* scan view: columns well above the costophrenic angle show ordinary intercostal lung, blending into the coronal view near the diaphragm */
+const flankK=x=>{const Xp=(x-.5)*(LIN?WL:2*CA*(CR+P0)),Xc=DCX()-5.78;return 1-ss(6.2,8.5,Xc-Xp)};
+const FV=[[.7,2,.3],[.86,4,.25],[.62,5.5,.35],[.92,1.2,.2]];
+function tongue(X0,d0){const X=X0-(S.dsh||0),d=d0-.5*Math.sin((X+7)*.45+.2*Math.sin(F.t*.8)),Ax=-7,Ad=P0+3.6,Bx=-2.7+.4*F.br,Bd=P0+5+.25*Math.sin(F.t*1.6);
+ if(X<Ax)return[Math.abs(d-Ad),1.45*(1+.1*n1(X*2+d)),0];const bx=Bx-Ax,bd=Bd-Ad,t=cl(((X-Ax)*bx+(d-Ad)*bd)/(bx*bx+bd*bd)),rx=X-Ax-bx*t,rz=d-Ad-bd*t;return[Math.sqrt(rx*rx+rz*rz),(1.2*(1-t)+.25)*(1+.14*n1(X*2.3+d*.7)),t]}
+/* diaphragm: a 3-4 mm band - bright pleural (air/fluid) surface above, thin hypoechoic muscle, bright peritoneal surface against the liver/spleen */
+const diaB=(nd,ls,d)=>{if(nd<-.75||nd>.35)return 0;return cl(1-(d-DCZ())/3)*(.38*G(nd,-.03,.06)*(.5+.5*ls)+(S.eff?.42:.62)*G(nd,-.27,.08)*(.45+.55*ls)+.22*G(nd,-.15,.12)*(.4+.6*ls))};
+function flankA(x,d,lc,u,v,ax,lat){
+ const ls=.7*sp(u*.45,v)+.3*sp(u*.45+F.ju,v+F.jv),X=(x-.5)*lc,Dd=dDia(x),nd=diaN(X,d),ou=u-.06*F.br*lat;
+ let a;
+ if(nd>0){let o=.05*sp(ou,v)*(1+.15*n1(x*9+d*2))*(1+.25*n1(x*6+d*1.3+7));
+  const sx=(S.osh??(S.dsh||0))/lc;for(const h0 of FV){const h=[h0[0]+sx,h0[1],h0[2]],dx=(x-h[0]-.06*F.br)*lc,dz=(d-(dDiaO(h[0]+.06*F.br)+h[1]))*1.4,r=Math.sqrt(dx*dx+dz*dz)/(h[2]*(1+.18*n1(dx*4+dz*3+h[0]*9)));if(r<1.2){o*=.08+.92*cl((r-.75)/.4);o+=.08*G(r,1.02,.1)*(.4+.6*ls)}}
+  const kx=(x-.8-sx-.05*F.br)*lc/2.3,kz=(d-(dDiaO(.8+sx+.06*F.br)+5.5))/1.2,ke=kx*kx+kz*kz;if(ke<1.2){o=(ke<.3+.12*n1(x*20+d*4)?.08:ke<1?.026:o)*sp(ou,v)+.035*G(ke,1,.06)*(.5+.5*ls)}
+  a=o+diaB(nd,ls,d)}
+ else{const pl=G(d,P0,.05)*(.45+.55*ls);
+  if(S.eff){const T=tongue(X,d);let f;
+   if(T[0]<T[1])f=.075*(.6*sp(u*.9+T[2]*40,v)+.4*spl(u*.3+T[2]*15,v*.5))*(1+.35*n1(x*9+d*2.5));
+   else if(S.cx){const c=cplxA(x,d,lc,Dd,u,v);f=c[0]*ls+c[1]}else f=.0026*ls;
+   if(S.pk)f+=plank(X,d)*pkG(d);
+   a=pl+f+.15*G(T[0],T[1],.05)*(.35+.65*ls)*(.6+.4*n1(X*9+d*3))+.002*G(d,2*P0,.06)*(.5+.5*ls)}
+  else a=pl+.012*ls+.025*sp(ou,(d-2*nd)*ax)*Math.exp(nd/2.5);
+  if(nd>-.3)a=.03*sp(ou,v)*(.8+.4*ls);a+=diaB(nd,ls,d)}
+ if(nd>0||S.eff){const vb=(((X+20)/3.1)%1)<.78?1:.25,sl2=SPD()+.15*Math.sin(X*1.2);if(d>sl2+.2)a*=.06;a+=.5*G(d,sl2,.15)*vb*(.5+.5*ls)}
+ if(!S.eff&&d<P0+3.2&&X<DCX()-6.7+.5*F.br&&nd>-3)a=G(d,P0,.05)*(.45+.55*ls)+.014*ls+.2*G(d,2*P0,.07)*ls;
+ return a}
+function lungA(x,d,u0,v,lat,ax,lc,Pl){
+ let sl=S.slide||0,aA=S.a||0;const wb=S.scan?Wf(S.wb,x):1;if(S.scan)aA=.6-.5*wb;
+ if(S.lp){const e=F.lpx+.025*n1(d*2.2+F.t*.7)+.012*n1(d*7+3),w=ss(e-.02,e+.02,x);sl=1-w;aA=.6+.12*w}
+ const off=(F.off*SLX+micro(F.t))*sl+(S.pulse?.007*F.pulse:0),u=(x+off)*lat;
+ const q=sl>0?(.45+.3*F.vel)*sl:(S.pulse?.5*F.pulse:0),s0=sp(u*.45,v),ls0=q>0?(1-q)*s0+q*boil(u*.45,v,4.5):s0;
+ const tw=sl>0?.12*sl:.03,ls=(1-tw)*ls0+tw*sp(u*.45+F.ju,v+F.jv);
+ let pl;
+ if(S.irr){const f=n1(x*38)+.55;pl=.85*G(d,Pl,.065)*(.3+.7*ls)*(f>1?1:f<.15?.15:f)}
+ else{/* parietal pleura (static, follows the chest wall) + visceral pleura (granular, slides and shimmers: 'ants on a log') */
+  const pv0=sp(u*.9+31,v*.5),pv=q>0?(1-q)*pv0+q*boil(u*.9+31,v*.5,6.5):pv0,pp=sp(u0*.9+7,v*.5);
+  pl=(G(d,Pl,LIN?.028:.038)*(.3*(.55+.45*pp)+.7*(.08+.62*pv*pv))+(LIN?.08:.12)*(S.pulse?1:.35+.65*sl)*(d>Pl?Math.exp(-(d-Pl)/.28):0)*(.25+.75*ls*ls))*(.6+.15*n1(x*35+3))*(S.incP??1)}
+ if(d<Pl)return pl+tissueA(x,d,u0,v);
+ const dd=d-Pl;
+ const we=S.scan?Wf(S.we,x):1;
+ if(S.eff&&we>.03){
+  if(S.dia){const Dd=S.dia+1.1*F.br+1.4*(.5-x);
+   if(d>Dd-.12){const tv=(d-1.1*F.br)*ax;let a=.5*G(d,Dd,.05)*(.45+.55*ls);
+    if(d>Dd){let o=.045*sp(u0*.9,tv)*(1+.15*n1(x*9+d*2));
+     for(const h of HV){const dx=(x-h[0])*lc,dz=(d-(Dd+h[1]))*1.4,r=Math.sqrt(dx*dx+dz*dz)/h[2];if(r<1.15){o*=.06+.94*cl((r-.8)/.35);o+=.05*G(r,1.02,.08)}}a+=o}
+    return pl+a}}
+  const L0=LLd(x),LL=Pl+(L0-Pl)*we;
+  if(d<LL-.04){let a=.0026*ls+.004*G(d,2*P0,.06)*(.5+.5*ls);if(S.pk)a+=plank((x-.5)*lc,d)*pkG(d);
+   if(S.cx){const c=cplxA(x,d,lc,LL,u0,v);a=c[0]*ls+c[1]}
+   return pl+a}
+  const bt=LL+(ATb(x)-L0)*we,dl=(d-F.E)*ax,tl=.6*sp(u0*.9,dl)+.4*spl(u0*.35,dl*.5),vis=.16*G(d,LL,.04)*(.35+.65*ls)*(.6+.4*n1(x*40+5));
+  if(d<bt)return pl+vis+.08*tl*(1+.35*n1(x*9+d*2.5));
+  const k=cl((d-bt)/1.2);return pl+(1-k)*.08*tl*(.6+.4*n1(x*9+d*2.5))+k*.016*ls+.12*(1-k)*Math.max(0,sp(u0*.5,dl*.6)-1.4)}
+ const wc=S.scan?Wf(S.wc,x):1;
+ if(S.cons&&wc>.04){const sb=Pl+(shred(x)-Pl)*Math.pow(wc,.6);
+  if(d<sb){const tv=(d-.12*F.br)*ax;let a=.055*sp(u0,tv)*(1+.3*n1(x*20+d*8));{const g=spl(u0*.2+11,tv*.3+.8*u0*.06);if(g>1.65)a+=.22*(g-1.65)*(.4+.6*sp(u0,tv))}
+   for(const b of AB){const bx=b[0]+.012*F.br,dx=(x-bx)/b[2];if(dx*dx>4)continue;const dz=(d-(Pl+b[1]+.12*F.br)-(x-bx)*b[3])/.045;a+=.18*Math.exp(-dx*dx*dx*dx-dz*dz)*(.3+.7*sp(u0,tv))}
+   return pl*(1-.3*wc)+a}
+  let a=.32*G(d,sb,.08)*(.3+.7*ls)*(.55+.45*n1(x*30))+.013*ls;
+  for(const c of CT){const z=(x-c)*lc/.12;if(z*z<9)a+=.09*Math.exp(-z*z)*(.4+.6*ls)*Math.exp(-(d-sb)/1.8)}
+  return pl*(1-.3*wc)+a}
+ if(S.sub)for(const s of S.sub){const z=(x-off-s[0])/s[1];if(z*z<1&&d<Pl+s[2]*(1-z*z))return pl+.035*sp(u0,v)}
+ let a=0;if(aA){const lv=.85+.15*n1(x*5+3);for(let j=0;j<4;j++)a+=(LIN?.065:.17)*(S.incA??1)*aA*lv*F.aw[j]*G(d,(j+2)*P0,.055+.022*j)*(.25+.75*ls)}
+ let bs=0;if(S.bl)for(const b of S.bl){const w=b[1]*WL*(LIN?1.1:SC<.55?2.8:1.8)*(1+.3*dd),z=(x-off-b[0]-.006*n1(dd*3+b[0]*40))*lc/w;if(z*z<9)bs+=Math.exp(-z*z)*(.82+.18*Math.sin(F.t*9+b[0]*50))*(.75+.25*n1(dd*2+b[0]*9))}
+ if(bs>1)bs=1;bs*=wb;
+ return pl+(LIN?.006:.014)*ls*(1-.3*cl(dd/4))+a*(1-bs)+(bs?.16*bs*(.3+.7*spl((x-off)*lat*(LIN?.6:.9),v*(LIN?.25:.75)))*(1-.05*dd):0)}
+function amp(x,d){
+ if(S.rock)x+=d*S.rock/(LIN?WL:2*CA*(CR+Math.max(d,.3)));
+ const cs=LIN?1:SC,lc=LIN?WL:2*CA*(CR+d),lat=lc*60*cs/(1+.04*d),ax=60*cs,u=x*lat,v=d*ax,Pl=plD(x);
+ if(S.ica){const dx=(x-.5)*lc,dz=d-(P0-.4);if(dx*dx+dz*dz<.013)return .0025*sp(u,v)}
+ const R0=ribAt(x,d);let rib=0;
+ if(R0){const q=R0.q,rt=R0.rt;
+  if(d>rt+.25&&R0.e>=1)return shadowA(u,v,d,rt);
+  if(R0.aq<1)rib=((LIN?.035:.28)*G(d,rt,.065)*(.25+.75*sp(u,v))*(.7+.3*n1(x*30+R0.s))*(.75+.25*n1(x*40+R0.s))+(d>rt?(LIN?.006:.05)*Math.exp(-(d-rt)/.1):0))*Math.pow(cl(1-q*q),.9)}
+ let a;if(d<Pl-.1)a=tissueA(x,d,u,v);
+ else if(S.fl){const kf=S.scan?flankK(x):1;a=kf>.999?flankA(x,d,lc,u,v,ax,lat):kf<.001?lungA(x,d,u,v,lat,ax,lc,Pl):kf*flankA(x,d,lc,u,v,ax,lat)+(1-kf)*lungA(x,d,u,v,lat,ax,lc,Pl)}
+ else a=lungA(x,d,u,v,lat,ax,lc,Pl);
+ if(R0&&d>R0.rt){const k=R0.e*cl((d-R0.rt)/.25);a=a*(1-k)+shadowA(u,v,d,R0.rt)*k}
+ let tot=a+rib;
+ /* bone in the scan view (scapula, spinous processes and laminae, or a rib under a transverse probe): bright surface, dark shadow */
+ if(S.bd){const lb=LIN?WL:2*CA*(CR+1.3),Xb=(x-.5)*lb;let inb=cl((x-S.bx0)*25)*cl((S.bx1-x)*25);
+  if(inb>0&&S.bpr){const f=(((Xb-S.bph)/S.bpr)%1+1)%1;inb*=cl((S.bcov-f)*12)*cl(f*12)}
+  if(inb>0){const bdd=S.bd+.12*n1(Xb*2.3+5),k=inb*cl((d-bdd)/.2);tot=tot*(1-k)+(.0022*sp(u*.8,v)+.0008)*k+.5*G(d,bdd,.07)*(.35+.65*sp(u,v))*inb}}
+ return tot}
+/* ribs: unequal width and depth, slightly irregular cortex; shadow edges soften with depth as the beam widens;
+   shadow keeps faint low-level echoes instead of going pure black */
+const RIBS=[[.1,.15,-.5,0],[.9,.165,-.58,7]];
+const ribPer=()=>(!LIN&&!S.ribs)||(!!S.scan&&!S.noRib);
+const ribX=()=>{if(S.noRib)return 1;const lp=LIN?WL:2*CA*(CR+P0);if(S.scan){const o=S.rph??1.45,pr=S.rpr??2.9;return .5+(o+Math.round(-o/pr)*pr)/lp}return ribPer()?.5+(S.rph??1.45)/lp:.9};
+/* in the scan view, put lung labels in the middle of the rib space nearest the centre, not on a rib shadow */
+const spaceX=()=>{if(!S.scan||S.noRib)return .5;const lp=LIN?WL:2*CA*(CR+P0),r=(ribX()-.5)*lp,pr=S.rpr??2.9,a=r+pr/2,b=r-pr/2;return .5+(Math.abs(a)<Math.abs(b)?a:b)/lp};
+function ribAt(x,d){let q,rs,ro;if(S.noRib)return null;
+ if(ribPer()){const lp=LIN?WL:2*CA*(CR+P0),o=S.rph??1.45,pr=S.rpr??2.9,Xp=(x-.5)*lp,k=Math.round((Xp-o)/pr),hw=.62*(1+.08*n1(k*3.1+.5))*(S.rw||1);q=(Xp-o-k*pr)/hw;rs=k*7+3;ro=-.5-.06*Math.abs(k%2)}
+ else{const RB=S.ribs||RIBS,r=x<(RB[0][0]+RB[1][0])/2?RB[0]:RB[1];q=(x-r[0])/r[1];rs=r[3];ro=r[2]}
+ const aq=Math.abs(q);if(aq>=2.6)return null;
+ const rt=P0+ro+.25*Math.min(q*q,1)+.015*n1(x*25+rs),dz=Math.max(0,d-rt),qc=.8+(LIN?.1:.05)*dz+.04*n1(d*1.3+rs),tw=.22+(LIN?.08:.05)*dz;
+ const z=cl((aq-(qc-tw))/(2*tw));return{q,aq,rt,s:rs,e:1-z*z*(3-2*z)}}
+const shadowA=(u,v,d,rt)=>(d<rt+.55?.0036:.0022)*sp(u*.8,v)*(1-.45*cl((d-rt)/5))+.0008;
+function isStat(x,d){if(S.scan)return false;if(d<plD(x)-.1)return true;const R0=ribAt(x,d);return !!R0&&d>R0.rt+.25&&R0.e>=1}
+
+/* ---------- geometry ---------- */
+const MX=new Float32Array(BW*BH),MD=new Float32Array(BW*BH),MB=new Float32Array(BW*BH);let geo={s:1,ox:0},mapV=0;
+function buildMap(){const D=st.depth;mapV++;if(typeof syncFoc==='function')try{syncFoc()}catch(e){}
+ if(LIN){const s=Math.max(WL/BW,D/BH),ox=(BW*s-WL)/2;geo={s,ox};
+  for(let y=0;y<BH;y++)for(let x=0;x<BW;x++){const i=y*BW+x,X=(x+.5)*s-ox,Y=(y+.5)*s;if(X>=0&&X<=WL&&Y<=D){MX[i]=X/WL;MD[i]=Y;const e=2*MX[i]-1;MB[i]=1-.25*e**8}else MX[i]=-1}}
+ else{const Wb=2*(CR+D)*Math.sin(CA),Hb=CR+D-CR*Math.cos(CA),s=Math.max(Wb/BW,Hb/BH);geo={s,ox:0};
+  for(let y=0;y<BH;y++)for(let x=0;x<BW;x++){const i=y*BW+x,X=(x+.5)*s-BW*s/2,Y=CR*Math.cos(CA)+(y+.5)*s,r=Math.hypot(X,Y),th=Math.atan2(X,Y);
+   if(r>=CR&&r<=CR+D&&Math.abs(th)<=CA){MX[i]=(th+CA)/(2*CA);MD[i]=r-CR;const e=2*MX[i]-1;MB[i]=1-.45*e**4}else MX[i]=-1}}}
+function toBuf(x,d){const s=geo.s;if(LIN)return[(x*WL+geo.ox)/s,d/s];const th=x*2*CA-CA,r=CR+d;return[(r*Math.sin(th)+BW*s/2)/s,(r*Math.cos(th)-CR*Math.cos(CA))/s]}
+
+/* ---------- canvases ---------- */
+const cb=$('#cb'),cm=$('#cm'),xb=cb.getContext('2d'),xmc=cm.getContext('2d');
+const bcv=document.createElement('canvas');bcv.width=BW;bcv.height=BH;const bctx=bcv.getContext('2d'),imgB=bctx.createImageData(BW,BH);
+const bcv2=document.createElement('canvas');bcv2.width=BW;bcv2.height=BH;const bctx2=bcv2.getContext('2d'),imgB2=bctx2.createImageData(BW,BH);
+const mcv=document.createElement('canvas');mcv.width=MW;mcv.height=MH;const mctx=mcv.getContext('2d'),imgM=mctx.createImageData(2,MH);
+for(let j=3;j<imgB.data.length;j+=4){imgB.data[j]=255;imgB2.data[j]=255}for(let j=3;j<imgM.data.length;j+=4)imgM.data[j]=255;
+const clearM=()=>{mctx.fillStyle='#000';mctx.fillRect(0,0,MW,MH);if(st.blank||!st.mm)return;if(GL){gpuM(true);return}const t0=t;for(let s=MW/2;s>0;s--){t=t0-s*.033;renderM(.033)}t=t0;cf(t)};
+function fit(){for(const c of[cb,cm]){const r=c.getBoundingClientRect(),dp=Math.min(2,devicePixelRatio||1),w=Math.round(r.width*dp),h=Math.round(r.height*dp);if(w&&(c.width!==w||c.height!==h)){c.width=w;c.height=h}}}
+const ro=new ResizeObserver(fit);ro.observe(cb);ro.observe(cm);
+
+let t=0,fr=0,mc=0,last=0;
+const BUF=new Map();
+function renderB(img,ctx){const FZ=focusD();let B=BUF.get(img);if(!B){B={key:'',st:new Float32Array(BW*BH),pv:new Float32Array(BW*BH)};BUF.set(img,B)}
+ const dt=img.data,gd=((st.gain-1)*25-2.5),key=st.pat+LIN+mapV,n=BW*BH,rn=fr*7919;
+ if(B.key!==key){B.key=key;for(let i=0;i<n;i++){const x=MX[i];B.st[i]=x>=0&&isStat(x,MD[i])?amp(x,MD[i]):-1}B.pv.fill(0)}
+ F.ju=Math.random()*512|0;F.jv=Math.random()*512|0;
+ for(let i=0,j=0;i<n;i++,j+=4){const x=MX[i];let o=0;
+  if(x>=0&&!st.blank){let A=B.st[i];if(A<0)A=amp(x,MD[i]);const d=MD[i];o=B.pv[i]=B.pv[i]*.35+toG(A*MB[i]*(1+.22*Math.exp(-(d-FZ)*(d-FZ)/2.9))*Math.exp(-(LIN?.1:.05)*d)+.0016*Math.exp((LIN?.24:.13)*d)*R[(i+rn)&65535],gd)*.65}
+  dt[j]=o;dt[j+1]=o*.965;dt[j+2]=o}
+ ctx.putImageData(img,0,0)}
+function renderM(dt){mctx.drawImage(mcv,-2,0);const D=st.depth,a=imgM.data,gd=((st.gain-1)*25-2.5);
+ for(let c=0;c<2;c++){cf(t-(1-c)*dt/2);mc++;F.ju=Math.random()*512|0;F.jv=Math.random()*512|0;
+  for(let r=0;r<MH;r++){const d=(r+.5)/MH*D,j=(r*2+c)*4;let o=0;
+   if(!st.blank)o=toG(amp(st.xm,d)*Math.exp(-(LIN?.1:.05)*d)+.0016*Math.exp((LIN?.24:.13)*d)*R[(r*977+mc*4099)&65535],gd);
+   a[j]=o;a[j+1]=o*.965;a[j+2]=o}}
+ mctx.putImageData(imgM,MW-2,0)}
+
+/* ---------- GPU renderer (WebGL): same model as above, full display resolution, 60 fps ---------- */
+const FS=`precision highp float;
+uniform sampler2D uSpk,uNv,uPrev;uniform vec2 uRes;
+uniform float uPk,uRock,uIncA,uIncP,uRw,uFoc;uniform float uMode,uLin,uD,uS,uOx,uBW,uBH,uT,uDt,uXm,uGd,uMW,uMH,uP0,uSlide,uA,uLp,uEff,uCx,uCons,uPulse,uIrr,uDia,uIca;
+uniform vec2 uBL[8];uniform int uNbl;uniform vec3 uSub[2];uniform int uNsub;
+uniform float uFl,uRibSplit;uniform vec3 uFV[4];uniform vec4 uRib0,uRib1;uniform vec4 uAB[10];uniform vec2 uSEP[3];uniform float uCT[3];uniform vec3 uHV[4];uniform float uAW[4];
+uniform vec4 uWB,uWC,uWE;uniform float uScan;
+uniform float uOsh,uCR,uCA,uCs,uPer,uRph,uPR,uNoRib,uDsh,uBd,uBx0,uBx1,uBpr,uBph,uBcov;const float TPC=60.,WL=4.6;float CR,CA;
+float br,vel,offv,pul,E,lpx,tt,ju,jv,jx,jd,P0,GX,GZ;
+float h1(float x){return fract(sin(x*12.9898)*43758.5453);}
+float h2(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+float sp(float u,float v){return texture2D(uSpk,vec2(u,v)/512.).r*3.;}
+float G(float d,float c,float w){float z=(d-c)/w;return exp(-z*z);}
+float nv(float i){return texture2D(uNv,vec2((mod(i,512.)+.5)/512.,.5)).r*2.-1.;}
+float n1(float x){float i=floor(x),f=x-i,a=nv(i),b=nv(i+1.);return a+(b-a)*f*f*(3.-2.*f);}
+float hq(float k){return fract(sin(k*127.1+311.7)*43758.5453);}
+void setTime(float t){float ph=6.2831853*t/3.6;br=.5-.5*cos(ph);vel=abs(sin(ph));offv=.055*br;float z=(mod(t,.82)/.82-.12)/.06;pul=exp(-z*z);E=uEff*(1.-(uCx>.5?.15:.38)*br);lpx=.42+.22*br;tt=t;
+ ju=floor(h1(t*37.1)*512.);jv=floor(h1(t*91.7+3.)*512.);jx=.7*sin(.7*t)+.35*sin(2.3*t+1.);jd=.6*br+.25*sin(.9*t);
+ GX=.2*br+.08*sin(t*.37)+.045*sin(t*.91+1.3)+.015*sin(t*3.1);GZ=.12*br+.035*sin(t*.53+.7)+.01*pul;}
+vec3 worley(vec2 p){vec2 ip=floor(p),fp=p-ip;float f1=9.,f2=9.,id=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j)),c=ip+g;float k=c.x*37.+c.y*101.,h=(nv(k)+1.)*.5,hb=(nv(k+211.)+1.)*.5;
+  vec2 r=g+vec2(h*.8+.1+.06*sin(tt*.4+6.28*h),hb*.8+.1+.06*sin(tt*.4+6.28*hb))-fp;float dd=dot(r,r);
+  if(dd<f1){f2=f1;f1=dd;id=(nv(k+389.)+1.)*.5;}else if(dd<f2)f2=dd;}
+ return vec3(sqrt(f1),sqrt(f2),id);}
+float Wf(vec4 w,float x){return w.w*smoothstep(w.x-w.z,w.x+w.z,x)*(1.-smoothstep(w.y-w.z,w.y+w.z,x));}
+float LLd(float x){return P0+E*(.92+.25*(x-.5))-.3*cos((x-.5)*2.6)+.3+.2*n1(x*3.+2.+tt*.15)+.08*n1(x*9.+1.);}
+float shred(float x){return P0+2.2+.5*n1(x*6.+1.)+.12*n1(x*17.+3.)+.1*br;}
+float ATb(float x){return LLd(x)+1.3+.45*n1(x*5.+tt*.2)+.15*n1(x*13.+4.);}
+float plD(float x){float e=2.*x-1.;return (uIrr>.5?P0+.07*n1(x*9.)+.035*n1(x*31.+7.):P0)+.1*(1.-e*e);}
+float fasc(float x,float d,float c,float f,float ph,float a){float g=G(d,c*P0/1.7+.05*n1(x*f+ph),.018);return g>.01?a*g*clamp(.3+1.2*n1(x*f*1.7+ph+5.),0.,1.):0.;}
+float uu,vv;float fas2(float X,float d,float s,float T,float f0,float f1,float f2,float f3,float f4,float f5,float f6){float y=.16+f0*T+f1*X+1.5*f2*n1(X*f3*.7+f4*17.7)+.02*n1(X*f3*3.1+f4*29.3),g=G(d,y,.018);return g>.01?2.6*f5*g*clamp(.5+1.2*n1(X*f6*.9+f4*37.3+11.),0.,1.)*(.3+.7*clamp(.55+.9*n1(X*7.+f4*53.1),0.,1.))*(.55+.45*s):0.;}
+float tissueA(float x,float d,float u,float v){float s=.58*sp(u,v)+.42*sp(u+97.+tt*4.,v+53.-tt*1.6),X=(x-.5)*(uLin>.5?WL:2.*CA*(CR+d));uu=u;vv=v;
+ if(d<.1)return .06*s+.5*G(d,.03,.025)*(.6+.4*s);
+ float T=max(.5,P0-.3),fl=0.;fl+=fas2(X,d,s,T,0.0,0.0,0.04,0.9,1.3,0.3,1.6);fl+=fas2(X,d,s,T,0.1,0.015,0.04,0.7,2.1,0.22,1.1);fl+=fas2(X,d,s,T,0.2,-0.01,0.05,0.8,3.7,0.34,1.4);fl+=fas2(X,d,s,T,0.31,0.02,0.04,1.1,4.4,0.18,2.0);fl+=fas2(X,d,s,T,0.4,0.0,0.05,0.6,5.9,0.3,1.2);fl+=fas2(X,d,s,T,0.5,-0.025,0.04,0.9,6.6,0.2,1.7);fl+=fas2(X,d,s,T,0.6,0.01,0.05,0.7,7.2,0.36,1.0);fl+=fas2(X,d,s,T,0.71,-0.015,0.04,1.0,8.8,0.24,1.5);fl+=fas2(X,d,s,T,0.82,0.02,0.04,0.8,9.5,0.3,1.3);fl+=fas2(X,d,s,T,0.92,0.0,0.04,0.9,10.1,0.26,1.8);
+ float o=sin(d*60.+X*.2+2.2*n1(X*1.4+d*2.)),o2=sin(d*85.-X*.12+2.*n1(X*2.+d*3.+5.));o*=o;o*=o;o*=o;o2*=o2;o2*=o2;o2*=o2;
+ float bg=d<.16+.04*n1(X*.8+3.)?.03*s*(.6+.5*sp(u*.3,v*.3)):(.006+.018*max(o,.7*o2)*(.4+.6*n1(X*5.+d*9.)))*s*(.5+.6*sp(u*.07+31.,v*.12));
+ return bg+fl;}
+float cplxG(float x,float d,float lc,float LL,float u0,float v,float ls){float rl=clamp((d-P0)/max(.1,LL-P0),0.,1.),qx=(x-.5)*lc/1.8,qy=(d-P0)/1.3,wx=qx+.35*n1(qy*1.3+2.)+.12*n1(qy*3.7+9.),wy=qy+.35*n1(qx*1.5+5.)+.12*n1(qx*3.9+1.);vec3 W=worley(vec2(wx+3.7,wy-.25*br*rl/1.3+1.3));
+ float z=(W.y-W.x)/(.1+.025*n1(qx*4.7+qy*3.3)),sv=exp(-z*z*z*z)*clamp(.7+.9*n1(qx*2.1+qy*1.7),0.,1.)*(.72+.28*n1(qx*6.3-qy*5.1+3.)),dir=W.z*6.283,spd=2.+3.*W.z;
+ float g=sp(u0*.9+tt*spd*cos(dir),v*.9+tt*spd*sin(dir)),lv=W.z<.45?.0022:.004+.03*(W.z-.45)*(.6+.4*rl);
+ return lv*.3*ls+lv*.7*g+(g>2.3?.03*(g-2.3):0.)+.07*sv*(.3+.7*sp(u0*.7,v*.7));}
+float dDia(float x){float X=(x-.5)*(uLin>.5?WL:2.*CA*(CR+P0+4.)),cx=8.2+uDsh+.6*br,cz=P0+9.65+.4*br,q=126.5625-(X-cx)*(X-cx);return q>0.?cz-sqrt(q):P0+30.;}
+float dDiaO(float x){float X=(x-.5)*(uLin>.5?WL:2.*CA*(CR+P0+4.)),cx=8.2+uOsh+.6*br,cz=P0+9.65+.4*br,q=126.5625-(X-cx)*(X-cx);return q>0.?cz-sqrt(q):P0+30.;}
+float diaN(float X,float d){float cx=8.2+uDsh+.6*br,cz=P0+9.65+.4*br;return (d<=cz?11.25-length(vec2(X-cx,d-cz)):X-(cx-11.25)-.12*(d-cz)*(d-cz))+.06*n1(X*3.+2.);}
+vec2 pkV(float X,float z,float t){float a=.7*X+.06*t,b=.7*z+.04*t+1.,s=1.+.12*sin(t*7.66);return vec2(.45*sin(a)*cos(b)*s+.16*sin(t*1.745),-.45*cos(a)*sin(b)*s+.1*sin(t*1.745+1.));}
+float pkG(float d){float g=clamp((d-P0-.4)/9.5,0.,1.);return .06+1.9*pow(g,1.4);}
+float plank(float X,float d){vec2 w0=pkV(X,d,tt);float c=0.,s2=0.,ww=0.;
+ for(int i=0;i<2;i++){float fi=float(i),ph=tt/3.+fi*.5,k=floor(ph),f=ph-k,w=1.-abs(2.*f-1.),dt=f*3.,px=X-w0.x*dt,pz=d-w0.y*dt,ox=hq(k*2.+fi)*300.,oz=hq(k*2.+fi+.5)*300.;
+  c+=w*(sp(px*14.+ox,pz*19.+oz)-1.);ww+=w*w;s2+=w*max(0.,sp(px*11.+ox+77.,pz*13.+oz+41.)-(1.75-.45*clamp((d-P0)/9.,0.,1.)));}
+ return .014*pow(max(0.,1.+c/sqrt(ww)),1.6)+.05*s2;}
+float diaB(float nd,float ls,float d){if(nd<-.75||nd>.35)return 0.;return clamp(1.-(d-(P0+9.65+.4*br))/3.,0.,1.)*(.38*G(nd,-.03,.06)*(.5+.5*ls)+(uEff>0.?.42:.62)*G(nd,-.27,.08)*(.45+.55*ls)+.22*G(nd,-.15,.12)*(.4+.6*ls));}
+float flankA(float x,float d,float lc,float u,float v,float ax,float lat){
+ float ls=.7*sp(u*.45,v)+.3*sp(u*.45+ju,v+jv),X=(x-.5)*lc,Dd=dDia(x),nd=diaN(X,d),ou=u-.06*br*lat,a=0.;
+ if(nd>0.){float o=.05*(.7*sp(ou,v)+.3*sp(ou+61.+tt*2.2,v+29.-tt))*(1.+.15*n1(x*9.+d*2.))*(1.+.25*n1(x*6.+d*1.3+7.));
+  float sx=uOsh/lc;for(int i=0;i<4;i++){vec3 h=uFV[i];h.x+=sx;float dx=(x-h.x-.06*br)*lc,dz=(d-(dDiaO(h.x+.06*br)+h.y))*1.4,r=length(vec2(dx,dz))/(h.z*(1.+.18*n1(dx*4.+dz*3.+h.x*9.)));if(r<1.2){o*=.08+.92*clamp((r-.75)/.4,0.,1.);o+=.08*G(r,1.02,.1)*(.4+.6*ls);}}
+  float kx=(x-.8-sx-.05*br)*lc/2.3,kz=(d-(dDiaO(.8+sx+.06*br)+5.5))/1.2,ke=kx*kx+kz*kz;if(ke<1.2){o=(ke<.3+.12*n1(x*20.+d*4.)?.08:ke<1.?.026:o)*sp(ou,v)+.035*G(ke,1.,.06)*(.5+.5*ls);}
+  a=o+diaB(nd,ls,d);}
+ else{float pl=G(d,P0,.05)*(.45+.55*ls);
+  if(uEff>0.){float dt2=d-.5*sin((X-uDsh+7.)*.45+.2*sin(tt*.8)),Ax=-7.+uDsh,Ad=P0+3.6,Bx=-2.7+uDsh+.4*br,Bd=P0+5.+.25*sin(tt*1.6),r,R,tq;
+   if(X<Ax){r=abs(dt2-Ad);R=1.45*(1.+.1*n1((X-uDsh)*2.+dt2));tq=0.;}else{vec2 AB=vec2(Bx-Ax,Bd-Ad),AP=vec2(X-Ax,dt2-Ad);tq=clamp(dot(AP,AB)/dot(AB,AB),0.,1.);r=length(AP-AB*tq);R=(1.2*(1.-tq)+.25)*(1.+.14*n1((X-uDsh)*2.3+dt2*.7));}
+   float f;if(r<R)f=.075*(.6*sp(u*.9+tq*40.,v)+.4*sp(u*.3+tq*15.,v*.5))*(1.+.35*n1(x*9.+d*2.5));else if(uCx>.5)f=cplxG(x,d,lc,Dd,u,v,ls);else f=.0026*ls;
+   if(uPk>.5)f+=plank(X,d)*pkG(d);
+   a=pl+f+.15*G(r,R,.05)*(.35+.65*ls)*(.6+.4*n1(X*9.+d*3.))+.002*G(d,2.*P0,.06)*(.5+.5*ls);}
+  else a=pl+.012*ls+.025*sp(ou,(d-2.*nd)*ax)*exp(nd/2.5);
+  if(nd>-.3)a=.03*sp(ou,v)*(.8+.4*ls);a+=diaB(nd,ls,d);}
+ if(nd>0.||uEff>0.){float vb=fract((X+20.)/3.1)<.78?1.:.25,sl2=P0+10.8+.15*sin(X*1.2);if(d>sl2+.2)a*=.06;a+=.5*G(d,sl2,.15)*vb*(.5+.5*ls);}
+ if(uEff<=0.&&d<P0+3.2&&X<8.2+uDsh+.6*br-6.7+.5*br&&nd>-3.)a=G(d,P0,.05)*(.45+.55*ls)+.014*ls+.2*G(d,2.*P0,.07)*ls;
+ return a;}
+float boil(float u,float v,float f){float a=tt*f,k=floor(a),fa=a-k,wa=1.-abs(2.*fa-1.),wz=1.-wa,kb=floor(a+.5);
+ float sa=sp(u+hq(k)*512.,v+hq(k+.37)*512.),sb=sp(u+hq(kb+17.3)*512.,v+hq(kb+9.1)*512.);return 1.+(wa*(sa-1.)+wz*(sb-1.))/sqrt(wa*wa+wz*wz);}
+float lungA(float x,float d,float u0,float v,float lat,float ax,float lc,float Pl){
+ float sl=uSlide,aA=uA,wb=uScan>.5?Wf(uWB,x):1.;if(uScan>.5)aA=.6-.5*wb;
+ if(uLp>.5){float e=lpx+.025*n1(d*2.2+tt*.7)+.012*n1(d*7.+3.),w=smoothstep(e-.02,e+.02,x);sl=1.-w;aA=.6+.12*w;}
+ float off=(offv*1.6+.0035*sin(tt*7.5)+.0018*sin(tt*19.+1.)+.0012*sin(tt*31.+2.))*sl+(uPulse>.5?.007*pul:0.),u=u0+off*lat;
+ float q=sl>0.?(.45+.3*vel)*sl:(uPulse>.5?.5*pul:0.),s0=sp(u*.45,v),ls0=q>0.?(1.-q)*s0+q*boil(u*.45,v,4.5):s0;
+ float tw=sl>0.?.12*sl:.03,ls=(1.-tw)*ls0+tw*sp(u*.45+ju,v+jv);
+ float pl;
+ if(uIrr>.5){float f=n1(x*38.)+.55;pl=.85*G(d,Pl,.065)*(.3+.7*ls)*clamp(f,.15,1.);}
+ else{float pv0=sp(u*.9+31.,v*.5),pv=q>0.?(1.-q)*pv0+q*boil(u*.9+31.,v*.5,6.5):pv0,pp=sp(u0*.9+7.,v*.5);
+  pl=(G(d,Pl,uLin>.5?.028:.038)*(.3*(.55+.45*pp)+.7*(.08+.62*pv*pv))+(uLin>.5?.08:.12)*(uPulse>.5?1.:.35+.65*sl)*(d>Pl?exp(-(d-Pl)/.28):0.)*(.25+.75*ls*ls))*(.6+.15*n1(x*35.+3.))*uIncP;}
+ if(d<Pl)return pl+tissueA(x,d,u0,v);
+ float dd=d-Pl;
+ float we=uScan>.5?Wf(uWE,x):1.;
+ if(uEff>0.&&we>.03){
+  if(uDia>0.){float Dd=uDia+1.1*br+1.4*(.5-x);
+   if(d>Dd-.12){float tv=(d-1.1*br)*ax,a=.5*G(d,Dd,.05)*(.45+.55*ls);
+    if(d>Dd){float o=.045*sp(u0*.9,tv)*(1.+.15*n1(x*9.+d*2.));
+     for(int i=0;i<4;i++){vec3 h=uHV[i];float dx=(x-h.x)*lc,dz=(d-(Dd+h.y))*1.4,r=length(vec2(dx,dz))/h.z;if(r<1.15){o*=.06+.94*clamp((r-.8)/.35,0.,1.);o+=.05*G(r,1.02,.08);}}
+     a+=o;}
+    return pl+a;}}
+  float L0=LLd(x),LL=Pl+(L0-Pl)*we;
+  if(d<LL-.04){float a=.0026*ls+.004*G(d,2.*P0,.06)*(.5+.5*ls);if(uPk>.5)a+=plank((x-.5)*lc,d)*pkG(d);
+   if(uCx>.5)a=cplxG(x,d,lc,LL,u0,v,ls);
+   return pl+a;}
+  float bt=LL+(ATb(x)-L0)*we,dl=(d-E)*ax,tl=.6*sp(u0*.9,dl)+.4*sp(u0*.35,dl*.5),vis=.16*G(d,LL,.04)*(.35+.65*ls)*(.6+.4*n1(x*40.+5.));
+  if(d<bt)return pl+vis+.08*tl*(1.+.35*n1(x*9.+d*2.5));
+  float k=clamp((d-bt)/1.2,0.,1.);return pl+(1.-k)*.08*tl*(.6+.4*n1(x*9.+d*2.5))+k*.016*ls+.12*(1.-k)*max(0.,sp(u0*.5,dl*.6)-1.4);}
+ float wc=uScan>.5?Wf(uWC,x):1.;
+ if(uCons>.5&&wc>.04){float sb=Pl+(shred(x)-Pl)*pow(wc,.6);
+  if(d<sb){float tv=(d-.12*br)*ax,a=.055*sp(u0,tv)*(1.+.3*n1(x*20.+d*8.));{float g=sp(u0*.2+11.,tv*.3+.8*u0*.06);if(g>1.65)a+=.22*(g-1.65)*(.4+.6*sp(u0,tv));}
+   for(int i=0;i<10;i++){vec4 b=uAB[i];float bx=b.x+.012*br,dx=(x-bx)/b.z;if(dx*dx>4.)continue;float dz=(d-(Pl+b.y+.12*br)-(x-bx)*b.w)/.045;a+=.18*exp(-dx*dx*dx*dx-dz*dz)*(.3+.7*sp(u0,tv));}
+   return pl*(1.-.3*wc)+a;}
+  float a=.32*G(d,sb,.08)*(.3+.7*ls)*(.55+.45*n1(x*30.))+.013*ls;
+  for(int i=0;i<3;i++){float z=(x-uCT[i])*lc/.12;if(z*z<9.)a+=.09*exp(-z*z)*(.4+.6*ls)*exp(-(d-sb)/1.8);}
+  return pl*(1.-.3*wc)+a;}
+ for(int i=0;i<2;i++){if(i>=uNsub)break;vec3 s=uSub[i];float z=(x-off-s.x)/s.y;if(z*z<1.&&d<Pl+s.z*(1.-z*z))return pl+.035*sp(u0,v);}
+ float a=0.;if(aA>0.){float lv=.85+.15*n1(x*5.+3.);for(int j=0;j<4;j++){float fj=float(j);a+=(uLin>.5?.065:.17)*uIncA*aA*lv*uAW[j]*G(d,(fj+2.)*P0,.055+.022*fj)*(.25+.75*ls);}}
+ float bs=0.;for(int i=0;i<8;i++){if(i>=uNbl)break;vec2 b=uBL[i];float w=b.y*WL*(uLin>.5?1.1:(uCs<.55?2.8:1.8))*(1.+.3*dd),z=(x-off-b.x-.006*n1(dd*3.+b.x*40.))*lc/w;if(z*z<9.)bs+=exp(-z*z)*(.82+.18*sin(tt*9.+b.x*50.))*(.75+.25*n1(dd*2.+b.x*9.));}
+ bs=min(bs,1.)*wb;
+ return pl+(uLin>.5?.006:.014)*ls*(1.-.3*clamp(dd/4.,0.,1.))+a*(1.-bs)+(bs>0.?.16*bs*(.3+.7*sp((x-off)*lat*(uLin>.5?.6:.9),v*(uLin>.5?.25:.75)))*(1.-.05*dd):0.);}
+float amp(float x,float d){
+ d-=GZ;x-=GX/(uLin>.5?WL:2.*CA*(CR+max(d,.3)));x+=d*uRock/(uLin>.5?WL:2.*CA*(CR+max(d,.3)));
+ float cs=uLin>.5?1.:uCs,lc=uLin>.5?WL:2.*CA*(CR+d),lat=lc*TPC*cs/(1.+.04*d),ax=TPC*cs,u=x*lat+jx,v=d*ax+jd,Pl=plD(x);
+ if(uIca>.5){float dx=(x-.5)*lc,dz=d-(P0-.4);if(dx*dx+dz*dz<.013)return .0025*sp(u,v);}
+ float q,ro,rs;
+ if(uPer>.5){float lp=uLin>.5?WL:2.*CA*(CR+P0),Xp=(x-.5)*lp,k=floor((Xp-uRph)/uPR+.5),hw=.62*(1.+.08*n1(k*3.1+.5))*uRw;q=(Xp-uRph-k*uPR)/hw;rs=k*7.+3.;ro=-.5-.06*abs(mod(k,2.));}
+ else{bool lf=x<uRibSplit;vec4 RB=lf?uRib0:uRib1;q=(x-RB.x)/RB.y;ro=RB.z;rs=RB.w;}
+ if(uNoRib>.5)q=9.;
+ float aq=abs(q),rib=0.,rt=9.,e=0.,sh=0.;
+ if(aq<2.6){rt=P0+ro+.25*min(q*q,1.)+.015*n1(x*25.+rs);float dz=max(0.,d-rt),qc=.8+(uLin>.5?.1:.05)*dz+.04*n1(d*1.3+rs),tw=.22+(uLin>.5?.08:.05)*dz;e=1.-smoothstep(qc-tw,qc+tw,aq);
+  sh=(d<rt+.55?.0036:.0022)*sp(u*.8,v)*(1.-.45*clamp((d-rt)/5.,0.,1.))+.0008;
+  if(d>rt+.25&&e>=1.)return sh;
+  if(aq<1.)rib=((uLin>.5?.035:.28)*G(d,rt,.065)*(.25+.75*sp(u,v))*(.7+.3*n1(x*30.+rs))*(.75+.25*n1(x*40.+rs))+(d>rt?(uLin>.5?.006:.05)*exp(-(d-rt)/.1):0.))*pow(clamp(1.-q*q,0.,1.),.9);}
+ float a;if(d<Pl-.1)a=tissueA(x,d,u,v);
+ else if(uFl>.5){float kf=1.;if(uScan>.5){float Xp=(x-.5)*(uLin>.5?WL:2.*CA*(CR+P0)),Xc=8.2+uDsh+.6*br-5.78;kf=1.-smoothstep(6.2,8.5,Xc-Xp);}
+  a=kf>.999?flankA(x,d,lc,u,v,ax,lat):(kf<.001?lungA(x,d,u,v,lat,ax,lc,Pl):kf*flankA(x,d,lc,u,v,ax,lat)+(1.-kf)*lungA(x,d,u,v,lat,ax,lc,Pl));}
+ else a=lungA(x,d,u,v,lat,ax,lc,Pl);
+ if(aq<2.6&&d>rt){float k=e*clamp((d-rt)/.25,0.,1.);a=a*(1.-k)+sh*k;}
+ float tot=a+rib;
+ if(uBd>0.){float lb=uLin>.5?WL:2.*CA*(CR+1.3),Xb=(x-.5)*lb,inb=clamp((x-uBx0)*25.,0.,1.)*clamp((uBx1-x)*25.,0.,1.);
+  if(inb>0.&&uBpr>0.){float f=fract((Xb-uBph)/uBpr);inb*=clamp((uBcov-f)*12.,0.,1.)*clamp(f*12.,0.,1.);}
+  if(inb>0.){float bdd=uBd+.12*n1(Xb*2.3+5.),k=inb*clamp((d-bdd)/.2,0.,1.);tot=tot*(1.-k)+(.0022*sp(u*.8,v)+.0008)*k+.5*G(d,bdd,.07)*(.35+.65*sp(u,v))*inb;}}
+ return tot;}
+void main(){P0=uP0;CR=uCR;CA=uCA;vec2 pc=gl_FragCoord.xy;float x=-1.,d=0.,mb=1.;
+ if(uMode>.5){setTime(uT-(uMW-1.-floor(pc.x))*uDt);x=uXm;d=(1.-pc.y/uMH)*uD;}
+ else{setTime(uT);float bx=pc.x/uRes.x*uBW,by=(1.-pc.y/uRes.y)*uBH;
+  if(uLin>.5){float X=bx*uS-uOx,Y=by*uS;if(X>=0.&&X<=WL&&Y<=uD){x=X/WL;d=Y;}}
+  else{float X=bx*uS-uBW*uS*.5,Y=CR*cos(CA)+by*uS,r=length(vec2(X,Y)),th=atan(X,Y);if(r>=CR&&r<=CR+uD&&abs(th)<=CA){x=(th+CA)/(2.*CA);d=r-CR;}}
+  if(x<0.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+  float e=2.*x-1.,e2=e*e,e4=e2*e2;mb=uLin>.5?1.-.25*e4*e4:1.-.45*e4;}
+ float att=uLin>.5?.1:.05,nk=uLin>.5?.24:.13;
+ float A=amp(x,d)*mb*(1.+.22*exp(-(d-uFoc)*(d-uFoc)/2.9))*exp(-att*d)+.0032*exp(nk*d)*h2(pc+vec2(fract(uT*7.31)*311.,fract(uT*3.17)*173.));
+ float v=clamp((log(A+1e-7)*8.6859+uGd+52.)/55.,0.,1.);v=.02+.93*v*(.72+.28*v);
+ if(uMode>.5)gl_FragColor=vec4(v,v*.965,v,1.);else gl_FragColor=vec4(v,d/uD,1.,1.);}`;
+/* second pass: beam blur that grows away from the focal zone (worse lateral resolution deep), then frame persistence */
+const BFS=`precision highp float;uniform sampler2D uRaw,uPrev;uniform vec2 uRes;uniform float uLin,uD,uPxCm,uF;
+void main(){vec2 pc=gl_FragCoord.xy,px=1./uRes;vec4 c=texture2D(uRaw,pc*px);
+ if(c.b<.5){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ float d=c.g*uD,dz=abs(d-uF);
+ float sl=max(.4,(uLin>.5?.01+.011*dz:.02+.016*dz)*uPxCm),sa=.45+.05*d*(uLin>.5?1.6:1.);
+ float acc=0.,ws=0.;
+ for(int i=-4;i<=4;i++){float fi=float(i),wx=exp(-.18*fi*fi);
+  for(int j=-1;j<=1;j++){float fj=float(j);vec4 q=texture2D(uRaw,(pc+vec2(fi*.6*sl,fj*sa))*px);float w=wx*(j==0?1.:.55)*q.b;acc+=q.r*w;ws+=w;}}
+ float v=acc/max(ws,1e-4),hz=0.,hw=0.,hl=.15*uPxCm,ha=.08*uPxCm;
+ for(int i=-3;i<=3;i++){float fi=float(i);for(int j=-2;j<=2;j++){float fj=float(j);vec4 q=texture2D(uRaw,(pc+vec2(fi*hl,fj*ha))*px);float w=q.b*exp(-.25*(fi*fi+fj*fj));hz+=q.r*w;hw+=w;}}
+ hz/=max(hw,1e-4);v+=.15*max(0.,hz-v);
+ v=mix(texture2D(uPrev,pc*px).r,v,.62);
+ gl_FragColor=vec4(v,v*.965,v,1.);}`;
+const CFS='precision mediump float;uniform sampler2D uTex;uniform vec2 uRes;void main(){gl_FragColor=texture2D(uTex,gl_FragCoord.xy/uRes);}';
+const GL=(()=>{try{
+ const c=document.createElement('canvas'),g=c.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!g)return null;
+ const sh=(ty,src)=>{const o=g.createShader(ty);g.shaderSource(o,src);g.compileShader(o);if(!g.getShaderParameter(o,g.COMPILE_STATUS))throw new Error(g.getShaderInfoLog(o));return o};
+ const pr=fs=>{const o=g.createProgram();g.attachShader(o,sh(g.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));g.attachShader(o,sh(g.FRAGMENT_SHADER,fs));g.bindAttribLocation(o,0,'p');g.linkProgram(o);if(!g.getProgramParameter(o,g.LINK_STATUS))throw new Error(g.getProgramInfoLog(o));return o};
+ const P=pr(FS),C=pr(CFS),Bp=pr(BFS);
+ g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+ const tex=(w,h,fmt,data,filt,wrap)=>{const o=g.createTexture();g.bindTexture(g.TEXTURE_2D,o);g.pixelStorei(g.UNPACK_ALIGNMENT,1);g.texImage2D(g.TEXTURE_2D,0,fmt,w,h,0,fmt,g.UNSIGNED_BYTE,data);
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,filt);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,filt);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,wrap);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,wrap);return o};
+ const s8=new Uint8Array(N*N);for(let i=0;i<N*N;i++)s8[i]=Math.min(255,Math.round(SPK[i]*85));
+ const n8=new Uint8Array(512);for(let i=0;i<512;i++)n8[i]=Math.round((NV[i]+1)*127.5);
+ const spT=tex(N,N,g.LUMINANCE,s8,g.LINEAR,g.REPEAT),nvT=tex(512,1,g.LUMINANCE,n8,g.NEAREST,g.REPEAT);
+ const L={},U=n=>n in L?L[n]:(L[n]=g.getUniformLocation(P,n));
+ g.useProgram(P);g.uniform1i(U('uSpk'),0);g.uniform1i(U('uNv'),1);g.uniform1i(U('uPrev'),2);
+ g.uniform4fv(U('uAB'),new Float32Array(AB.flat()));g.uniform2fv(U('uSEP'),new Float32Array(SEP.flat()));g.uniform1fv(U('uCT'),new Float32Array(CT));g.uniform3fv(U('uHV'),new Float32Array(HV.flat()));g.uniform3fv(U('uFV'),new Float32Array(FV.flat()));g.uniform1fv(U('uAW'),new Float32Array(F.aw));
+ g.uniform1f(U('uBW'),BW);g.uniform1f(U('uBH'),BH);g.uniform1f(U('uMW'),MW);g.uniform1f(U('uMH'),MH);
+ g.useProgram(C);g.uniform1i(g.getUniformLocation(C,'uTex'),2);const UC=g.getUniformLocation(C,'uRes');
+ g.useProgram(Bp);g.uniform1i(g.getUniformLocation(Bp,'uRaw'),3);g.uniform1i(g.getUniformLocation(Bp,'uPrev'),2);
+ const UB={};for(const n of['uRes','uLin','uD','uPxCm','uF'])UB[n]=g.getUniformLocation(Bp,n);
+ const rt=(w,h,lin)=>{const t=tex(w,h,g.RGBA,null,lin?g.LINEAR:g.NEAREST,g.CLAMP_TO_EDGE),f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);return{t,f}};
+ g.getExtension('WEBGL_lose_context');
+ return{g,c,P,C,Bp,UB,U,UC,rt,spT,nvT}}catch(e){console.warn('WebGL unavailable, using CPU renderer',e);return null}})();
+function setU(mode,W,H){const g=GL.g,u=GL.U,s=S;g.useProgram(GL.P);
+ g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,GL.spT);g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,GL.nvT);
+ g.uniform1f(u('uMode'),mode);g.uniform1f(u('uCR'),CR);g.uniform1f(u('uCA'),CA);g.uniform1f(u('uCs'),SC);g.uniform1f(u('uPer'),ribPer()?1:0);g.uniform1f(u('uRph'),s.rph??1.45);g.uniform1f(u('uPR'),s.rpr??2.9);g.uniform1f(u('uNoRib'),s.noRib?1:0);g.uniform1f(u('uDsh'),s.dsh||0);g.uniform1f(u('uOsh'),s.osh??(s.dsh||0));
+ g.uniform1f(u('uScan'),s.scan?1:0);{const z=[0,0,0,0];g.uniform4fv(u('uWB'),s.wb||z);g.uniform4fv(u('uWC'),s.wc||z);g.uniform4fv(u('uWE'),s.we||z)}
+ g.uniform1f(u('uBd'),s.bd||0);g.uniform1f(u('uBx0'),s.bx0??0);g.uniform1f(u('uBx1'),s.bx1??1);g.uniform1f(u('uBpr'),s.bpr||0);g.uniform1f(u('uBph'),s.bph||0);g.uniform1f(u('uBcov'),s.bcov??1);g.uniform2f(u('uRes'),W,H);g.uniform1f(u('uLin'),LIN?1:0);g.uniform1f(u('uD'),st.depth);g.uniform1f(u('uS'),geo.s);g.uniform1f(u('uOx'),geo.ox);
+ g.uniform1f(u('uT'),t);g.uniform1f(u('uDt'),1/60);g.uniform1f(u('uXm'),st.xm);g.uniform1f(u('uGd'),((st.gain-1)*25-2.5));g.uniform1f(u('uP0'),P0);
+ g.uniform1f(u('uPk'),s.pk?1:0);g.uniform1f(u('uRock'),s.rock||0);g.uniform1f(u('uIncA'),s.incA??1);g.uniform1f(u('uIncP'),s.incP??1);g.uniform1f(u('uRw'),s.rw||1);g.uniform1f(u('uFoc'),focusD());g.uniform1f(u('uSlide'),s.slide||0);g.uniform1f(u('uA'),s.a||0);g.uniform1f(u('uLp'),s.lp?1:0);g.uniform1f(u('uEff'),s.eff||0);g.uniform1f(u('uCx'),s.cx?1:0);g.uniform1f(u('uCons'),s.cons?1:0);
+ g.uniform1f(u('uPulse'),s.pulse?1:0);g.uniform1f(u('uIrr'),s.irr?1:0);g.uniform1f(u('uDia'),s.dia||0);g.uniform1f(u('uIca'),s.ica?1:0);g.uniform1f(u('uFl'),s.fl?1:0);{const RB=s.ribs||RIBS;g.uniform4f(u('uRib0'),...RB[0]);g.uniform4f(u('uRib1'),...RB[1]);g.uniform1f(u('uRibSplit'),(RB[0][0]+RB[1][0])/2)}
+ const bl=new Float32Array(16),b0=(s.bl||[]).slice(0,8);b0.forEach((b,i)=>{bl[i*2]=b[0];bl[i*2+1]=b[1]});g.uniform2fv(u('uBL'),bl);g.uniform1i(u('uNbl'),b0.length);
+ const sb=new Float32Array(6),s0=(s.sub||[]).slice(0,2);s0.forEach((b,i)=>sb.set(b,i*3));g.uniform3fv(u('uSub'),sb);g.uniform1i(u('uNsub'),s0.length)}
+const focusD=()=>st.foc!=null?Math.min(st.foc,st.depth-.5):LIN?Math.min(2.2,st.depth*.4):st.depth*.45;
+const GLV=[0,1].map(()=>({w:0,h:0,key:'',out:document.createElement('canvas')}));
+function gpuB(V,W,H){const g=GL.g;
+ if(V.w!==W||V.h!==H){V.w=W;V.h=H;for(const k of['a','b','raw']){if(V[k]){g.deleteTexture(V[k].t);g.deleteFramebuffer(V[k].f)}V[k]=GL.rt(W,H,k==='raw')}V.out.width=W;V.out.height=H;V.key=''}
+ const key=st.pat+LIN+mapV;if(V.key!==key){V.key=key;for(const k of['a','b']){g.bindFramebuffer(g.FRAMEBUFFER,V[k].f);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT)}}
+ const o=V.out.getContext('2d');if(st.blank){o.fillStyle='#000';o.fillRect(0,0,W,H);return}
+ g.bindFramebuffer(g.FRAMEBUFFER,V.raw.f);g.viewport(0,0,W,H);setU(0,W,H);g.drawArrays(g.TRIANGLE_STRIP,0,4);
+ const B=GL.UB;g.useProgram(GL.Bp);g.uniform2f(B.uRes,W,H);g.uniform1f(B.uLin,LIN?1:0);g.uniform1f(B.uD,st.depth);g.uniform1f(B.uPxCm,W/(BW*geo.s));g.uniform1f(B.uF,focusD());
+ g.activeTexture(g.TEXTURE3);g.bindTexture(g.TEXTURE_2D,V.raw.t);g.activeTexture(g.TEXTURE2);g.bindTexture(g.TEXTURE_2D,V.a.t);
+ g.bindFramebuffer(g.FRAMEBUFFER,V.b.f);g.drawArrays(g.TRIANGLE_STRIP,0,4);
+ if(GL.c.width!==W||GL.c.height!==H){GL.c.width=W;GL.c.height=H}
+ g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,W,H);g.useProgram(GL.C);g.uniform2f(GL.UC,W,H);g.activeTexture(g.TEXTURE2);g.bindTexture(g.TEXTURE_2D,V.b.t);g.drawArrays(g.TRIANGLE_STRIP,0,4);
+ o.drawImage(GL.c,0,0);const s=V.a;V.a=V.b;V.b=s}
+let mRT=null;const mPix=new Uint8Array(MW*MH*4),imgM1=mctx.createImageData(1,MH);
+function gpuM(full){const g=GL.g;if(!mRT)mRT=GL.rt(MW,MH);
+ g.bindFramebuffer(g.FRAMEBUFFER,mRT.f);g.viewport(0,0,MW,MH);setU(1,MW,MH);
+ const x0=full?0:MW-1,w=full?MW:1;g.enable(g.SCISSOR_TEST);g.scissor(x0,0,w,MH);g.drawArrays(g.TRIANGLE_STRIP,0,4);g.disable(g.SCISSOR_TEST);
+ g.readPixels(x0,0,w,MH,g.RGBA,g.UNSIGNED_BYTE,mPix);
+ const im=full?mctx.createImageData(MW,MH):imgM1;for(let r=0;r<MH;r++){const s=(MH-1-r)*w*4;im.data.set(mPix.subarray(s,s+w*4),r*w*4)}
+ if(full)mctx.putImageData(im,0,0);else{mctx.drawImage(mcv,-1,0);mctx.putImageData(im,MW-1,0)}}
+function frameView(i,cv){if(GL){if(!st.frz&&cv.width)gpuB(GLV[i],cv.width,cv.height);return GLV[i].out}
+ if(!st.frz)renderB(i?imgB2:imgB,i?bctx2:bctx);return i?bcv2:bcv}
+
+
+const showLab=()=>st.lab&&!st.blank&&(st.tab==='patterns'||st.tab==='compare'||st.tab==='thora'||(st.tab==='quiz'&&st.q.ans)||(st.tab==='cases'&&st.c.ans)||(st.tab==='scan'&&st.sc.ans)||(st.tab==='course'&&st.cr.ans));
+function labels(){const id=S.base||st.pat,L=[],P=P0,lx=spaceX(),LLx=x=>S.scan?P+(LLd(x)-P)*Wf(S.we,x):LLd(x);
+ if(S.bd&&Math.min(1,S.bx1)-Math.max(0,S.bx0)>.15){const mx=Math.min(.9,Math.max(.1,(Math.max(0,S.bx0)+Math.min(1,S.bx1))/2));L.push([S.bname||'Bone',mx,S.bd,mx,Math.max(.4,S.bd-.7)],['Acoustic shadow',mx,Math.min(st.depth-.8,S.bd+3)]);if(!S.bpr&&S.bx0<.3&&S.bx1>.7)return L}
+ {const rx=ribX();if(rx<.97)L.push(['Rib',rx,P-.58,Math.min(.95,rx+.05),Math.max(.3,P-1.25)]);if(rx<.97&&['normal','ptx','pulse'].includes(id)){const rd=Math.min(st.depth-.8,Math.max(2.6,st.depth*.7));L.push(['Rib shadow',rx,rd,rx-.17,rd])}}
+
+ if(S.fl&&((S.scan&&id.startsWith('flank'))||(!S.scan&&S.dsh))){L.length=0;const xf=(X,d)=>.5+X/(LIN?WL:2*CA*(CR+d)),ok=v=>v>.06&&v<.94,cx=DCX(),cz=DCZ();
+  {const d=P+4,X=cx-Math.sqrt(Math.max(0,DRAD*DRAD-(cz-d)**2)),xx=xf(X,d);if(ok(xx))L.push(['Diaphragm',xx,d,Math.min(.92,xx+.18),d-1.4])}
+  {const d=P+7.5,X=cx-Math.sqrt(Math.max(0,DRAD*DRAD-(cz-d)**2))+3,xx=xf(X,d);if(ok(xx))L.push([S.org,xx,d])}
+  if(S.pk){const ds=(S.dsh||0);L.push(['Swirling echoes (plankton)',xf(ds-3.6,P+7),P+7],['Atelectatic lung',xf(ds-5.6,P+3.8),P+3.8,.1,P+2.2],['Spine sign',xf(ds-5,P+10.8),P+10.8,.12,P+9.4])}
+  else if(S.eff){const d=P+1.1,xx=xf(cx-8.5,d);if(ok(xx))L.push(['Effusion',xx,d])}
+  else{const d=P+2.3,xx=xf(cx-8.2,d);if(ok(xx))L.push(['Curtain sign',xx,d])}
+  return L}
+ if(S.fl&&!S.scan&&!S.dsh){L.length=0;const xf=(X,d)=>.5+X/(LIN?WL:2*CA*(CR+d)),dg=dDia(.64);
+  L.push(['Diaphragm',.64,dg,.94,dg-1.4],[S.org,.9,dDia(.9)+3.4]);
+  {const kd=dDia(.86)+5.5;L.push(['Kidney',.8,kd,.9,kd+2])}
+  if(S.eff){const sd=P+10.8;L.push([(S.cx?'Loculated effusion':S.pk?'Swirling echoes (plankton)':'Effusion'),xf(-2.6,P+2.2),P+2.2]);const ld=P+4.4;L.push(['Atelectatic lung',xf(-4.5,ld),ld,.1,ld+2.4],['Spine sign',xf(-4.6,sd),sd,.1,sd-1.6])}
+  else L.push(['Curtain sign',.34,P+2.3],['Mirror image',.25,P+6.5,.08,P+8.6]);
+  return L}
+ if(S.th){L.length=0;if(!S.eff)L.push(['Pleural line, sliding',.5,P,.3,P+.9]);
+  if(!S.eff)L.push(['A-line',.5,2*P,.62,2*P-.4]);
+  else{const bot=Math.min(S.dia?S.dia+1.1*F.br:99,LLd(.35));L.push(['Effusion',.24,(P+Math.min(bot,st.depth))/2]);
+   if(!S.dia)L.push(['Lung',.4,LLd(.4)+.6]);
+   else{const Dd=S.dia+1.1*F.br-.35;L.push(['Diaphragm',.72,Dd+1.4*(.5-.72),.8,Dd+1.3],[S.org,.35,Dd+2.4])}}
+  if(S.ica)L.push(['Intercostal artery',.5,P-.4,.22,P+.5]);
+  return L}
+ const pn={ptx:'Pleural line, no sliding',pulse:'Pleural line, lung pulse',ards:'Irregular pleural line',bprime:'Pleural line, no sliding'}[id]||'Pleural line';
+ L.push([pn,lx,P,lx,.95]);
+ if(['normal','ptx','pulse'].includes(id))L.push(['A-line',lx,2*P,lx+.12,2*P-.4],['A-line',lx,3*P,lx+.12,3*P-.4]);
+ if(id==='lpoint')L.push(['Lung point',F.lpx,P,F.lpx,P+1.1],['Sliding lung',.31,P+2.6],['Pneumothorax',.69,P+2.6]);
+ if(id==='blines'||id==='bprime'){let bx=.32;if(S.scan&&S.bl){let bd=9;for(const b of S.bl){const dv=Math.abs(b[0]-lx);if(b[0]>.15&&b[0]<.85&&Wf(S.wb,b[0])>.5&&dv<bd){bd=dv;bx=b[0]}}}L.push(['B-line',bx+F.off*SLX*(S.slide||0),P+1.6,bx+.06,P+2.8])}
+ if(id==='effusion')L.push(['Effusion',.5,(P+LLx(.5))/2],['Atelectatic lung',.38,LLx(.38)+.95*(S.scan?Wf(S.we,.38):1)]);
+ if(id==='effusion'||id==='cplx')L.push(['Lung line',.55,LLx(.55),.64,LLx(.55)+.55]);
+ if(id==='cplx'){const LL=LLd(.55),d=P+(LL-P)*.4,lc=LIN?WL:2*CA*(CR+d);let bx=.55,bv=-1;for(let x=.34;x<=.66;x+=.004){const sv=septA(x,d,lc,LL)[0];if(sv>bv){bv=sv;bx=x}}
+  L.push(['Septations',bx,d,.72,P+.45],['Echogenic debris',.42,P+(LLd(.42)-P)*.75])}
+ if(id==='consol'){const b=AB[1],s=S.scan?P+(shred(.6)-P)*Math.pow(Wf(S.wc,.6),.6):shred(.6);L.push(['Hepatized lung',S.scan?lx:.4,P+.6],['Air bronchogram',b[0]+.012*F.br,P+b[1]+.12*F.br,.6,P+b[1]-.25],['Shred sign',.6,s,.66,s+.6])}
+ if(id==='ards')L.push(['Subpleural consolidation',.36,P+.2,.26,P+1],['Coalescent B-lines',.48,P+2.2,.55,P+3.2],['Spared area',.72,P+1.2,.74,P+1.9]);
+ return L}
+function txt(c,s,x,y,col,dp){c.lineWidth=3.2*dp;c.strokeStyle='rgba(0,0,0,.85)';c.strokeText(s,x,y);c.fillStyle=col;c.fillText(s,x,y)}
+function drawB(cv,xb,buf,title){const W=cv.width,H=cv.height;if(!W)return;const k=W/BW,dp=W/(cv.clientWidth||W),fs=Math.max(11*dp,Math.min(W*.036,15*dp)),pad=fs*.8;
+ xb.imageSmoothingEnabled=true;xb.imageSmoothingQuality='high';xb.drawImage(buf,0,0,W,H);
+ const sp=(x,d)=>{const b=toBuf(x,d);return[b[0]*k,b[1]*k]};
+ xb.font=`600 ${fs}px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif`;xb.textBaseline='middle';xb.lineJoin='round';xb.textAlign='left';
+
+ if(title){xb.fillStyle='#fff';xb.fillText(title,pad,pad)}
+ else if(st.tab==='cases'&&st.c.zone){xb.fillStyle='#fff';xb.fillText(ZN.find(z=>z[0]===st.c.zone)[1],pad,pad)}
+ else if(st.tab==='thora'&&st.th.spot){xb.fillStyle='#fff';xb.fillText(spotName(st.th.spot),pad,pad)}
+ else if(st.tab==='scan'){xb.fillStyle='#fff';xb.fillText(scanName(),pad,pad)}
+ if(st.frz){xb.textAlign='right';xb.fillStyle='#f4c430';xb.fillText('Frozen',W-pad*2,pad)}
+ xb.strokeStyle='#8f989c';xb.fillStyle='#8f989c';xb.lineWidth=dp;xb.textAlign='right';
+ for(let c=1;c<=st.depth;c++){const y=sp(.5,c)[1];xb.beginPath();xb.moveTo(W-6*dp,y);xb.lineTo(W-2*dp,y);xb.stroke();if(c%2===0)xb.fillText(c,W-9*dp,y)}
+ {const fy=sp(.5,focusD())[1],fx=W-(st.depth>=10?26:20)*dp;xb.fillStyle='#e6eaec';xb.beginPath();xb.moveTo(fx,fy);xb.lineTo(fx+6*dp,fy-4*dp);xb.lineTo(fx+6*dp,fy+4*dp);xb.fill()}
+ if(st.blank){xb.textAlign='center';xb.fillStyle='#9aa2a6';xb.fillText(st.tab==='scan'?'No skin contact: place the probe on the back':'Tap a point on the chest map',W/2,H/2);return}
+ const m=sp(.02,0);xb.fillStyle='#e6eaec';xb.beginPath();xb.arc(m[0]+4*dp,m[1]+7*dp,3.5*dp,0,7);xb.fill();
+ if(st.mm&&st.tab!=='compare'){const a=sp(st.xm,0),b=sp(st.xm,st.depth);xb.setLineDash([4*dp,4*dp]);xb.strokeStyle='rgba(244,196,48,.85)';xb.lineWidth=1.5*dp;xb.beginPath();xb.moveTo(a[0],a[1]);xb.lineTo(b[0],b[1]);xb.stroke();xb.setLineDash([])}
+ const by=H-pad,bx=pad+fs*1.9,bw=44*dp;xb.textAlign='left';xb.fillStyle='#9aa2a6';xb.fillText('Insp',pad,by);
+ xb.strokeStyle='#5d666b';xb.strokeRect(bx,by-3*dp,bw,6*dp);xb.fillStyle='#9fd0e8';xb.fillRect(bx,by-3*dp,bw*F.br,6*dp);
+ let calBox=null;
+ if(st.tab==='thora'&&S.th){xb.textAlign='right';xb.fillStyle='#9fe870';xb.fillText(`Skin–pleura ${P0.toFixed(1)} cm`,W-pad*2,H-pad);
+  if(S.eff){const bot=Math.min(S.dia?S.dia+1.1*F.br+1.4*(.5-.58):99,LLd(.58),st.depth),a=sp(.58,P0),b=sp(.58,bot);
+   xb.strokeStyle='#9fe870';xb.lineWidth=1.5*dp;xb.beginPath();xb.moveTo(a[0],a[1]);xb.lineTo(b[0],b[1]);for(const z of[a,b]){xb.moveTo(z[0]-5*dp,z[1]);xb.lineTo(z[0]+5*dp,z[1])}xb.stroke();
+   xb.textAlign='left';const ct=`${(bot-P0).toFixed(1)} cm`;txt(xb,ct,a[0]+8*dp,(a[1]+b[1])/2,'#9fe870',dp);calBox=[Math.min(a[0],b[0])-6*dp,Math.min(a[1],b[1]),Math.max(a[0],b[0])+12*dp+xb.measureText(ct).width,Math.max(a[1],b[1])]}
+  if(st.th.cd){const a=sp(.3,Math.max(.2,P0-1.3)),b=sp(.7,P0+.5);xb.strokeStyle='rgba(255,255,255,.55)';xb.lineWidth=dp;xb.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);
+   if(S.ica){const c=sp(.5,P0-.4),r=.11/geo.s*k*(1+.3*F.pulse);xb.fillStyle=`rgba(225,35,35,${.5+.45*F.pulse})`;xb.beginPath();xb.ellipse(c[0],c[1],r*1.7,r,0,0,7);xb.fill();xb.fillStyle=`rgba(255,210,60,${.5*F.pulse})`;xb.beginPath();xb.ellipse(c[0],c[1],r*.8,r*.45,0,0,7);xb.fill()}}}
+ if(showLab()){
+  /* labels never overlap each other, the top-left title, the breathing bar or the depth scale: each one keeps its anchor
+     but its text is nudged up or down to the nearest free slot, and gets a leader line whenever it moves off its point */
+  const boxes=[[0,0,W*.55,pad+fs*.75],[0,H-pad-fs*.75,pad+fs*2.2+50*dp,H],[W-34*dp,0,W,H],[W*.55,H-pad-fs*.75,W,H],...(calBox?[calBox]:[])],h=fs*1.18,edge=W-36*dp;
+  const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+  for(const[l,x,d,tx,td]of labels()){if(d>st.depth-.05||(td!=null&&td>st.depth-.1))continue;
+   const p=sp(x,d),q=tx!=null?sp(tx,td):p.slice(),ax=tx??x,al=ax>.68?'right':ax<.32?'left':'center',w=xb.measureText(l).width;
+   const box=(qx,qy)=>{const x0=al==='left'?qx:al==='right'?qx-w:qx-w/2;return[x0-4*dp,qy-h/2,x0+w+4*dp,qy+h/2]};
+   {let b=box(q[0],0);if(b[0]<pad*.5)q[0]+=pad*.5-b[0];b=box(q[0],0);if(b[2]>edge)q[0]-=b[2]-edge}
+   let qy=q[1],bb=box(q[0],qy);
+   for(const k of[0,1,-1,2,-2,3,-3,4,-4,5,-5]){const y=q[1]+k*h;if(y<h/2||y>H-h/2)continue;const b=box(q[0],y);if(!hit(b)){qy=y;bb=b;break}}
+   boxes.push(bb);
+   if(tx!=null||Math.abs(qy-p[1])>h*.55){const lx=Math.min(Math.max(p[0],bb[0]+4*dp),bb[2]-4*dp),ly=p[1]>qy?qy+h*.45:qy-h*.45;
+    xb.strokeStyle='#f4c430';xb.lineWidth=1.3*dp;xb.beginPath();xb.moveTo(lx,ly);xb.lineTo(p[0],p[1]);xb.stroke();xb.fillStyle='#f4c430';xb.beginPath();xb.arc(p[0],p[1],2.2*dp,0,7);xb.fill()}
+   xb.textAlign=al;txt(xb,l,q[0],qy,'#f4c430',dp)}}}
+function drawM(){if(!st.mm)return;const W=cm.width,H=cm.height;if(!W)return;const dp=W/(cm.clientWidth||W),fs=Math.max(11*dp,Math.min(W*.036,15*dp)),pad=fs*.8,D=st.depth;
+ xmc.imageSmoothingEnabled=true;xmc.drawImage(mcv,0,0,W,H);
+ xmc.font=`600 ${fs}px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif`;xmc.textBaseline='middle';xmc.lineJoin='round';xmc.textAlign='left';
+ xmc.fillStyle='#c9d1d5';xmc.fillText('M-mode',pad,pad);
+ xmc.strokeStyle='#8f989c';xmc.fillStyle='#8f989c';xmc.lineWidth=dp;xmc.textAlign='right';
+ for(let c=1;c<=D;c++){const y=c/D*H;xmc.beginPath();xmc.moveTo(W-6*dp,y);xmc.lineTo(W-2*dp,y);xmc.stroke();if(c%2===0)xmc.fillText(c,W-9*dp,y)}
+ if(!showLab())return;xmc.textAlign='left';txt(xmc,MS[S.base||st.pat]||'',pad,H-pad,'#f4c430',dp);
+ const y=P0/D*H;xmc.fillStyle='#f4c430';xmc.beginPath();xmc.moveTo(0,y-5*dp);xmc.lineTo(7*dp,y);xmc.lineTo(0,y+5*dp);xmc.fill();txt(xmc,'Pleura',10*dp,y-fs*.7,'#f4c430',dp);
+ if((S.base||st.pat)==='normal'){txt(xmc,'Waves',W*.55,PL*.55/D*H,'#f4c430',dp);txt(xmc,'Sand',W*.55,(PL+1.6)/D*H,'#f4c430',dp)}}
+function loop(now){requestAnimationFrame(loop);if(now-last<(GL?14:30))return;const dt=Math.min(.06,(now-last)/1000||.033);last=now;
+ if(!st.frz){t+=dt;fr++}
+ if(st.tab==='compare'){const C=CMP[st.cmp];withPat(C.ids[0],()=>drawB(cb,xb,frameView(0,cb),C.n[0]));withPat(C.ids[1],()=>drawB(cm,xmc,frameView(1,cm),C.n[1]));return}
+ if(!st.frz&&st.mm){if(GL){cf(t);gpuM(false)}else renderM(dt)}
+ cf(t);drawB(cb,xb,frameView(0,cb),null);drawM()}
+function withPat(id,fn){const p=st.pat,q=S;st.pat=id;setS(PRE[id]);cf(t);fn();st.pat=p;setS(q);cf(t)}
+
+/* ---------- controls ---------- */
+let wasFl=false;
+function unfreeze(){if(st.frz){st.frz=false;$('#tF').setAttribute('aria-pressed','false')}}
+function setPattern(id){unfreeze();st.pat=id;if(st.tab==='patterns'&&PI[id])markProg('pat',id);setS(PRE[id]);if(S.fl&&(LIN||st.depth<14)){if(LIN)setProbe('cur');st.depth=15;$('#dep').value=15;$('#depO').textContent='15 cm';buildMap()}
+ else if(!S.fl&&wasFl&&st.depth>=14){st.depth=st.probe==='pha'?10:8;$('#dep').value=st.depth;$('#depO').textContent=st.depth+' cm';buildMap()}
+ wasFl=!!S.fl;cf(t);clearM()}
+function setProbe(p){if(p===true)p='lin';if(p===false)p='cur';st.probe=p;LIN=p==='lin';if(p==='cur'){CR=4.5;CA=.38;SC=.62}else if(p==='pha'){CR=.4;CA=.62;SC=.5}
+ for(const[k,id]of[['lin','#pLin'],['cur','#pCur'],['pha','#pPha']])$(id).setAttribute('aria-pressed',p===k);st.foc=null;const d=$('#dep');d.max=LIN?9:p==='pha'?18:16;st.depth=LIN?5:p==='pha'?10:8;d.value=st.depth;$('#depO').textContent=st.depth+' cm';buildMap();clearM()}
+$('#pLin').onclick=()=>setProbe('lin');$('#pCur').onclick=()=>setProbe('cur');$('#pPha').onclick=()=>setProbe('pha');
+for(const id of['#pLin','#pCur','#pPha'])$(id).addEventListener('click',()=>{if(st.tab==='scan'){applyScan();drawProbe()}});
+$('#dep').oninput=e=>{st.depth=+e.target.value;$('#depO').textContent=st.depth+' cm';buildMap();clearM();drillUpdate()};
+function syncFoc(){const f=$('#foc');f.max=st.depth-.5;f.value=focusD();$('#focO').textContent=st.foc==null?'auto':focusD().toFixed(1)+' cm'}
+$('#foc').oninput=e=>{st.foc=+e.target.value;syncFoc();drillUpdate()};
+$('#gain').oninput=e=>{st.gain=e.target.value/100;$('#gainO').textContent=e.target.value+'%';drillUpdate()};
+const tog=(id,key,fn)=>$(id).onclick=e=>{st[key]=!st[key];e.currentTarget.setAttribute('aria-pressed',st[key]);fn&&fn()};
+const scr=()=>$('#screen').classList.toggle('one',!st.mm&&st.tab!=='compare');
+tog('#tM','mm',()=>{scr();clearM()});tog('#tL','lab');tog('#tF','frz');
+cb.addEventListener('click',e=>{const r=cb.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*BW),y=Math.floor((e.clientY-r.top)/r.height*BH),v=MX[Math.max(0,Math.min(BH-1,y))*BW+Math.max(0,Math.min(BW-1,x))];if(v>=0)st.xm=Math.min(.95,Math.max(.05,v))});
+
+/* ---------- pattern library ---------- */
+function renderPat(){$('#patChips').innerHTML=PATS.map(p=>`<button class="chip" data-p="${p.id}" aria-pressed="${p.id===st.pat}">${p.short}</button>`).join('');
+ const p=PI[st.pat];$('#patCard').innerHTML=`<h2>${p.name}</h2><dl class="dl">${[['B-mode',p.bm],['M-mode',p.mm],['What it means',p.mean],['Pitfalls',p.pit],['Aeration score (0–3)',p.score]].map(r=>`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl><div class="try"><b>Try this:</b> ${p.tip}</div>${refHTML(p.id)}`}
+$('#patChips').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;st.libPat=b.dataset.p;setPattern(st.libPat);renderPat()};
+
+/* ---------- side by side ---------- */
+function renderCmp(){const C=CMP[st.cmp];if(st.tab==='compare')markProg('cmp',st.cmp);
+ $('#cmpChips').innerHTML=CMP.map((c,j)=>`<button class="chip" data-k="${j}" aria-pressed="${j===st.cmp}">${c.t}</button>`).join('');
+ $('#cmpCard').innerHTML=`<h2>${C.t}</h2><p class="mut">Left screen: ${C.n[0]}. Right screen: ${C.n[1]}. M-mode is off in this view; open either pattern in the library to see it.</p><table class="stack" style="margin-top:12px"><thead><tr><th>Feature</th><th>${C.n[0]}</th><th>${C.n[1]}</th></tr></thead><tbody>${C.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table><div class="try"><b>Try this:</b> ${C.tip}</div>`}
+$('#cmpChips').onclick=e=>{const b=e.target.closest('[data-k]');if(b){st.cmp=+b.dataset.k;renderCmp()}};
+
+/* ---------- quiz ---------- */
+function newQ(){let id;do id=PATS[Math.random()*PATS.length|0].id;while(id===st.q.cur);st.q.cur=id;st.q.ans=null;setPattern(id);renderQuiz()}
+function renderQuiz(){const q=st.q;$('#qScore').textContent=`${q.ok} / ${q.n} correct`;
+ $('#qChoices').innerHTML=PATS.map(p=>`<button class="ch${q.ans?(p.id===q.cur?' ok':p.id===q.ans?' no':''):''}" data-a="${p.id}"${q.ans?' disabled':''}>${p.short}</button>`).join('');
+ const fb=$('#qFb');fb.hidden=!q.ans;if(q.ans){const ok=q.ans===q.cur,p=PI[q.cur];fb.className='fb'+(ok?'':' no');fb.innerHTML=`<b>${ok?'Correct.':'Not quite: this is '+p.short+'.'}</b>${p.key}`}}
+$('#qChoices').onclick=e=>{const b=e.target.closest('[data-a]');if(!b||st.q.ans)return;st.q.ans=b.dataset.a;st.q.n++;if(st.q.ans===st.q.cur)st.q.ok++;renderQuiz()};
+$('#qNext').onclick=newQ;
+
+/* ---------- cases ---------- */
+$('#zones').innerHTML=ZN.map(z=>`<g class="zp" data-z="${z[0]}" tabindex="0" role="button" aria-label="${z[1]}"><circle cx="${z[2]}" cy="${z[3]}" r="12"/><text x="${z[2]}" y="${z[3]+4}" text-anchor="middle">${z[4]}</text></g>`).join('');
+function loadCase(i){st.c={i,zone:null,seen:{},vein:false,ans:null};st.blank=true;clearM();renderCase()}
+function renderCase(){const c=st.c,K=CASES[c.i];
+ $('#caseChips').innerHTML=CASES.map((x,j)=>`<button class="chip" data-c="${j}" aria-pressed="${j===c.i}">Case ${j+1}</button>`).join('');
+ $('#cTitle').textContent=`Case ${c.i+1}: ${K.t}`;$('#cVig').textContent=K.v;
+ for(const g of $$('.zp')){const z=g.dataset.z;g.classList.toggle('on',z===c.zone);g.classList.toggle('seen',!!c.seen[z])}
+ $('#zList').innerHTML=ZN.map(z=>`<li><b>${z[1]}:</b> ${c.ans?FIND[K.z[z[0]]]:c.seen[z[0]]?'scanned':'<span class="mut">not scanned</span>'}</li>`).join('');
+ const vr=$('#vRes');vr.hidden=!c.vein;vr.textContent=K.vn;
+ $('#cChoices').innerHTML=DX.map(d=>`<button class="ch${c.ans?(d[0]===K.dx?' ok':d[0]===c.ans?' no':''):''}" data-d="${d[0]}"${c.ans?' disabled':''}>${d[1]}</button>`).join('');
+ const fb=$('#cFb');fb.hidden=!c.ans;if(c.ans){const ok=c.ans===K.dx;fb.className='fb'+(ok?'':' no');fb.innerHTML=`<b>${ok?'Correct.':'Not quite: the answer is '+DX.find(d=>d[0]===K.dx)[1]+'.'}</b>${K.why}`}
+ $('#cNext').hidden=!c.ans}
+function scanZone(z){st.c.zone=z;st.c.seen[z]=1;st.blank=false;setPattern(CASES[st.c.i].z[z]);renderCase()}
+$('#zones').addEventListener('click',e=>{const g=e.target.closest('.zp');if(g)scanZone(g.dataset.z)});
+$('#zones').addEventListener('keydown',e=>{const g=e.target.closest('.zp');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();scanZone(g.dataset.z)}});
+$('#caseChips').onclick=e=>{const b=e.target.closest('[data-c]');if(b)loadCase(+b.dataset.c)};
+$('#vBtn').onclick=()=>{st.c.vein=true;renderCase()};
+$('#cChoices').onclick=e=>{const b=e.target.closest('[data-d]');if(!b||st.c.ans)return;st.c.ans=b.dataset.d;markProg('case',st.c.i);renderCase()};
+$('#cNext').onclick=()=>loadCase((st.c.i+1)%CASES.length);
+
+/* ---------- thoracentesis site selection ---------- */
+const COLN=['paravertebral, about 4 cm from the spine','mid-scapular line','posterior axillary line'],COLS=['PV','MSL','PAL'],ROWS=[6,7,8,9,10];
+const TH=[
+{t:'Right effusion',side:'R',org:'Liver',v:'A 66-year-old woman with a new right pleural effusion needs a diagnostic and therapeutic tap. She sits on the edge of the bed, leaning forward onto a padded bedside table.',
+ g:[[['a'],['a'],['a']],[['f',1.3],['f',1.2],['f',.9]],[['f',3.6],['f',3.4],['f',2.8]],[['d',1],['d',1.1],['d',1.4]],[['o'],['o'],['o']]]},
+{t:'Left effusion, raised hemidiaphragm',side:'L',org:'Spleen',v:'An 81-year-old man with heart failure and a large left effusion is breathless at rest. He sits leaning forward. An enlarged spleen pushes the left hemidiaphragm up posteriorly.',
+ g:[[['a'],['a'],['f',1.2]],[['f',2.2],['f',2.4],['f',3.6]],[['f',3],['d',1.4],['f',2.8]],[['o'],['d',.8],['d',1.2]],[['o'],['o'],['o']]]}];
+const ord=n=>n+'th';
+const spotName=k=>{const[r,c]=k.split('_').map(Number);return`${TH[st.th.sc].side==='R'?'Right':'Left'} ${ord(ROWS[r])} ICS, ${COLS[c]}`};
+function thPre(sc,r,c){const k=TH[sc].g[r][c],pd=[2.9,2,1.5][c],p={pd,th:1,org:TH[sc].org,ica:c===0?1:0};
+ if(k[0]==='a')Object.assign(p,{slide:1,a:.6});else if(k[0]==='f')Object.assign(p,{slide:0,eff:k[1]});
+ else Object.assign(p,{slide:0,eff:9,dia:pd+(k[0]==='d'?k[1]:.35)});return p}
+function meas(sc,r,c){const k=TH[sc].g[r][c];if(k[0]==='a')return{exp:0,insp:0,min:0};if(k[0]==='f'){const e=k[1]*.92,i=k[1]*.62*.92;return{exp:e,insp:i,min:i}}
+ const e=k[0]==='d'?k[1]:.35;return{exp:e,insp:e+1.1,min:e}}
+function grade(sc,r,c){const k=TH[sc].g[r][c],m=meas(sc,r,c),o=TH[sc].org.toLowerCase(),f=v=>v.toFixed(1);
+ if(k[0]==='a')return['no','Aerated lung with sliding and A-lines: there is no fluid here, so the needle would go straight into lung. Move lower.'];
+ if(k[0]!=='f')return['no',`Too low. The diaphragm and ${o} are in view and rise to ${f(m.exp)} cm below the pleura on expiration. The pocket only looks deep on inspiration. Move up one or two spaces.`];
+ if(m.min<1.5)return['no',`The pocket shrinks to ${f(m.min)} cm on inspiration as the lung expands toward the chest wall. Look one space lower for a deeper pocket.`];
+ if(c===0)return['no',`Deep pocket (${f(m.min)} cm at its smallest), but this is too medial. Near the spine the intercostal artery is more often tortuous and exposed in the space, and the paraspinal muscles make the wall ${f(thPre(sc,r,c).pd)} cm thick. Turn on color Doppler to see the vessel, then move laterally.`];
+ return[bestOf(sc)===r+'_'+c?'best':'ok',`${f(m.min)} cm of fluid at its smallest, nothing but fluid in the path through the whole cycle, and lateral enough to avoid the medial intercostal artery.`]}
+function bestOf(sc){let b=null,bv=-1;TH[sc].g.forEach((row,r)=>row.forEach((k,c)=>{if(c===0||k[0]!=='f')return;const m=meas(sc,r,c).min;if(m>=1.5&&(m>bv+.05||(Math.abs(m-bv)<=.05&&c===1))){bv=m;b=r+'_'+c}}));return b}
+function drawSpots(){const T=TH[st.th.sc],xs=T.side==='R'?[138,168,204]:[102,72,36],ys=[140,166,192,218,244];
+ $('#thSpots').innerHTML=ROWS.map((n,r)=>`<text class="svs" x="${T.side==='R'?18:222}" y="${ys[r]+4}" text-anchor="middle">${ord(n)}</text>`).join('')+COLS.map((c,j)=>`<text class="svs" x="${xs[j]}" y="272" text-anchor="middle">${c}</text>`).join('')+
+ '<text class="svt" x="210" y="24">R</text><text class="svt" x="22" y="24">L</text>'+
+ ROWS.map((n,r)=>xs.map((x,c)=>{const k=r+'_'+c,cls=['zp',st.th.spot===k?'on':'',st.th.seen[k]?'seen':'',st.th.mark===k?'mk':'',st.th.show&&bestOf(st.th.sc)===k?'best':''].join(' ');return`<g class="${cls}" data-s="${k}" tabindex="0" role="button" aria-label="${spotName(k)}"><circle cx="${x}" cy="${ys[r]}" r="9"/></g>`}).join('')).join('')}
+function renderThora(){const T=TH[st.th.sc],h=st.th;
+ $('#thChips').innerHTML=TH.map((x,j)=>`<button class="chip" data-t="${j}" aria-pressed="${j===h.sc}">Example ${j+1}: ${x.t}</button>`).join('');
+ $('#thTitle').textContent=`Example ${h.sc+1}: ${T.t}`;$('#thVig').textContent=T.v;drawSpots();
+ $('#thHint').textContent='Viewed from behind, so the patient\'s right is on your right. Rows are intercostal spaces; columns run from the spine outward. Tap spots to scan them, then mark your choice.';
+ if(h.spot){const[r,c]=h.spot.split('_').map(Number),m=meas(h.sc,r,c),k=T.g[r][c],f=v=>v.toFixed(1)+' cm',p=thPre(h.sc,r,c);
+  $('#thRead').innerHTML=`<li><b>${spotName(h.spot)}</b></li><li>Column: ${COLN[c]}</li><li>Skin to pleura: ${f(p.pd)}</li>`+(k[0]==='a'?'<li>No fluid: lung sliding with A-lines</li>':`<li>Fluid, end-expiration: ${f(m.exp)}</li><li>Fluid, end-inspiration: ${f(m.insp)}</li><li>Diaphragm in view: ${k[0]==='f'?'no':'yes'}</li>`)}
+ else $('#thRead').innerHTML='<li class="mut">No spot scanned yet.</li>';
+ $('#thCD').textContent='Color Doppler: '+(h.cd?'on':'off');$('#thCD').setAttribute('aria-pressed',h.cd);$('#thMark').disabled=!h.spot;
+ const fb=$('#thFb');fb.hidden=!h.mark;if(h.mark){const[r,c]=h.mark.split('_').map(Number),[g,why]=grade(h.sc,r,c),b=bestOf(h.sc),[br,bc]=b.split('_').map(Number);
+  fb.className='fb'+(g==='no'?' no':'');fb.innerHTML=`<b>${g==='best'?'Best site.':g==='ok'?'Safe, acceptable site.':'Not a safe site.'}</b>${why}`+(g==='best'?` Mark it with the probe in the same position, enter over the upper edge of the ${ord(ROWS[r]+1)} rib, and choose a needle long enough for ${p2(thPre(h.sc,r,c).pd)} cm of chest wall.`:` The best site here is the ${ord(ROWS[br])} ICS at the ${COLN[bc]} (${meas(h.sc,br,bc).min.toFixed(1)} cm at its smallest).`)}}
+const p2=v=>v.toFixed(1);
+function scanSpot(k){if(k===bestOf(st.th.sc))markProg('thora',st.th.sc);const[r,c]=k.split('_').map(Number),id='th'+st.th.sc+'_'+k;PRE[id]=PRE[id]||thPre(st.th.sc,r,c);st.th.spot=k;st.th.seen[k]=1;st.blank=false;setPattern(id);renderThora()}
+$('#thSpots').addEventListener('click',e=>{const g=e.target.closest('[data-s]');if(g)scanSpot(g.dataset.s)});
+$('#thSpots').addEventListener('keydown',e=>{const g=e.target.closest('[data-s]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();scanSpot(g.dataset.s)}});
+$('#thChips').onclick=e=>{const b=e.target.closest('[data-t]');if(b){st.th={sc:+b.dataset.t,spot:null,seen:{},cd:st.th.cd,mark:null,show:false};st.blank=true;clearM();renderThora()}};
+$('#thCD').onclick=()=>{st.th.cd=!st.th.cd;renderThora()};
+$('#thMark').onclick=()=>{if(st.th.spot){st.th.mark=st.th.spot;renderThora()}};
+$('#thShow').onclick=()=>{st.th.show=true;scanSpot(bestOf(st.th.sc))};
+
+/* ---------- scan a patient: drag the probe over the back ---------- */
+const BACK={yD:{R:27,L:28.5},PR:2.75,r0:3.2,slope:.1};
+const SCAP=[[4,1.5],[15.5,2],[14.6,7.5],[6.2,16],[4.2,13.5]];
+const backHW=y=>y<0?6+11*(y+3.4)/3.4:y<6?17+y/6:y<34?18-3*(y-6)/28:y<=46?15-.4*(y-34)/12:0;
+function cuts(poly,c,axis){const o=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],A=a[axis],B=b[axis];if((A<=c)!==(B<=c)){const t=(c-A)/(B-A);o.push(a[1-axis]+t*(b[1-axis]-a[1-axis]))}}return o}
+const SCASES=[
+{t:'Fever and a right-sided cough',v:'A 58-year-old man has 5 days of fever, productive cough and right-sided pleuritic pain. T 38.9 °C, RR 26, SpO₂ 91%. He sits on the edge of the bed, leaning forward. Scan his whole back, both sides, top to bottom.',
+ reg:[{s:'R',a:[-16,-6],xm:3,p:'blines',n:'Focal B-lines',c:'#4aa3df'},{s:'R',a:[-12.5,-7.5],xm:3.5,p:'consol',n:'Consolidation',c:'#e8833a'}],base:{R:'flankE',L:'flankNL'},bn:{R:'Effusion',L:''},effE:2.4,dx:'pna',
+ why:'The right base shows an effusion above the diaphragm with the spine sign and a tongue of collapsed lung. Just above it is a consolidation with air bronchograms and a shredded deep border, ringed by focal B-lines. The left side is normal, with a curtain sign at the base. Together: right lower lobe pneumonia with a parapneumonic effusion.'},
+{t:'Breathless with heart failure',v:'A 76-year-old woman with heart failure has three nights of orthopnea. BP 172/94, RR 28, SpO₂ 88%, bibasal crackles. She sits up, leaning forward. Scan her back on both sides.',
+ reg:[{s:'B',a:[-24,1],xm:3,p:'blines',n:'B-lines',c:'#4aa3df'}],base:{R:'flankE',L:'flankEL'},bn:{R:'Effusion',L:'Effusion'},effE:1.3,dx:'edema',
+ why:'B-lines in every posterior zone on both sides with preserved sliding and a smooth pleural line, plus bilateral effusions at the bases: cardiogenic pulmonary edema.'},
+{t:'Healthy volunteer (practice)',v:'A healthy 30-year-old volunteer for practice. Find the ribs and their shadows, slide into a rib space, find the scapula and the spine, and follow the lung down to the diaphragm to see the curtain sign.',
+ reg:[],base:{R:'flankN',L:'flankNL'},bn:{R:'',L:''},dx:'normal',
+ why:'Normal lungs: sliding with A-lines in every rib space, a curtain sign at both bases, and only bone shadows over the scapula and spine.'}];
+const SDX=[['normal','Normal lungs'],['pna','Pneumonia with effusion'],['edema','Cardiogenic pulmonary edema'],['ptx','Pneumothorax']];
+const SCN={};
+const EFFA=[-7.5,1.5];
+const hsh=k=>{const v=Math.sin(k*12.9898+78.233)*43758.5453;return v-Math.floor(v)};
+/* each finding is a region on the body; it is projected onto the image columns, so findings slide in from the edge
+   of the image and fill it gradually as the probe moves, with soft, ~1 cm edges instead of switching at a rib */
+/* probe pose: rotation th (0 = longitudinal, marker to the head; 90 = transverse, marker to the patient's right),
+   fan/tilt (out of plane) and rock (heel-toe, in plane). The image axis on the back is e=(-sin th, cos th). */
+const D2R=Math.PI/180;
+const poseAxes=c=>{const th=(c.rot||0)*D2R;return{e:[-Math.sin(th),Math.cos(th)],n:[Math.cos(th),Math.sin(th)],cos:Math.cos(th)}};
+/* each finding is a region on the body; it is sampled along the image line, so findings slide in from the edge of the
+   image and fill it gradually, with soft ~1 cm edges, at any probe rotation */
+const NS=48;
+function lineW(fn,c,lp,P){const{e,n}=poseAxes(c),ft=Math.tan((c.tilt||0)*D2R)*(P+2),cx=c.x+n[0]*ft,cy=c.y+n[1]*ft,S=lp*.7,w=[];let m=0;
+ for(let i=0;i<NS;i++){const sv=-S+2*S*i/(NS-1),v=fn(cx+e[0]*sv,cy+e[1]*sv);w.push(v);if(v>m)m=v}
+ if(m<.02)return null;let a=-1,b=-1;for(let i=0;i<NS;i++)if(w[i]>=m/2){if(a<0)a=i;b=i}
+ const sv=i=>-S+2*S*i/(NS-1);return[.5+sv(a)/lp,.5+sv(b)/lp,1/lp,m]}
+const boxW=(px,py,x0,x1,y0,y1)=>ss(x0-.5,x0+.5,px)*(1-ss(x1-.5,x1+.5,px))*ss(y0-.5,y0+.5,py)*(1-ss(y1-.5,y1+.5,py));
+function regFn(r){return(px,py)=>{const sd=px>=0?'R':'L';if(r.s!=='B'&&r.s!==sd)return 0;const yD=BACK.yD[sd];return sd==='R'?boxW(px,py,r.xm,17,yD+r.a[0],yD+r.a[1]):boxW(px,py,-17,-r.xm,yD+r.a[0],yD+r.a[1])}}
+function bodyBL(c,lp){const{e}=poseAxes(c),s0=c.x*e[0]+c.y*e[1],o=[];
+ for(let k=Math.floor((s0-lp)/1.25);k<=Math.ceil((s0+lp)/1.25)&&o.length<8;k++){const pb=k*1.25+.45*hsh(k),x=.5+(pb-s0)/lp;if(x>-.06&&x<1.06)o.push([x,.0105+.004*hsh(k+50)])}
+ return o}
+const inPoly=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[a,b]=P[i],[cc,d]=P[j];if((b>y)!==(d>y)&&x<(cc-a)*(y-b)/(d-b)+a)c=!c}return c};
+function scanScene(){const c=st.sc,K=SCASES[c.ci],xp=c.x,yp=c.y,th=c.rot||0;
+ if(yp<-.5||yp>45.6||Math.abs(xp)>backHW(yp)-.6)return null;
+ const side=xp>=0?'R':'L',ax=Math.abs(xp),yD=BACK.yD[side],P=1.5,lpP=LIN?WL:2*CA*(CR+P),{e,n,cos}=poseAxes(c);
+ const fb=K.base[side],hasE=fb.startsWith('flankE');
+ const pick=t=>{let best=null;for(const r of K.reg)if(r.p===t){const w=lineW(regFn(r),c,lpP,P);if(w&&(!best||w[3]>best[3]))best=w}return best};
+ const wb=pick('blines'),wc=pick('consol'),we=hasE?lineW(regFn({s:side,a:EFFA,xm:3}),c,lpP,P):null;
+ const ti=c.tilt||0,ro=c.rock||0,ang2=ti*ti+ro*ro;
+ const o={slide:1,a:.6,scan:1,pd:P,rpr:BACK.PR,dsh:0,wb,wc,we,cons:wc?1:0,eff:we?K.effE:0,bl:wb?bodyBL(c,lpP):null,org:side==='R'?'Liver':'Spleen',
+  rock:Math.tan(ro*D2R),incA:Math.exp(-ang2/100),incP:.35+.65*Math.exp(-ang2/320)};
+ /* diaphragm: the coronal view near the base when the probe is closer to longitudinal; fanning moves the beam head- or footward */
+ const yEff=yp+n[1]*Math.tan(ti*D2R)*(P+3);
+ if(th<45){const sD=(yD-yEff)/cos;if(sD<14.5){o.fl=1;o.osh=sD-1.5;o.dsh=Math.max(-2.5,o.osh)}}
+ else if(yEff>yD+1.5){o.fl=1;o.dsh=-25;o.eff=0;o.wb=o.wc=o.we=null;o.cons=0;o.bl=null}
+ const at=w=>Wf(w,.5);
+ o.base=o.fl&&flankKAt(o)>.5?(o.eff&&o.dsh>-2?(side==='R'?'flankE':'flankEL'):(side==='R'?'flankN':'flankNL')):at(wc)>.5?'consol':at(we)>.5?'effusion':at(wb)>.5?'blines':'normal';
+ /* ribs run across the back: seen obliquely they are spaced and widened by 1/cos(rotation); transverse, the probe sits in a rib space or on a rib */
+ const cc=Math.max(.035,cos),rel=BACK.r0+BACK.slope*ax,kn=Math.round((yp-rel)/BACK.PR),dy=rel+kn*BACK.PR-yp;
+ o.rph=dy/cc;o.rpr=BACK.PR/cc;o.rw=1/cc;
+ if(yp>34&&Math.abs(o.rph)<1.5*o.rw)o.noRib=1; /* below the ribs */
+ /* bone: spine or scapula along the image line */
+ const lb=LIN?WL:2*CA*(CR+1.3),Sb=lb*.7;let s0=null,s1=null,best=null,bn='';
+ for(let i=0;i<NS;i++){const sv=-Sb+2*Sb*i/(NS-1),px=xp+e[0]*sv,py=yp+e[1]*sv,qa=Math.abs(px);let kind=null,bd=0;
+  if(qa<4.5){kind=qa<1.5?'Spinous processes':'Laminae';bd=qa<1.5?1:2.4+.2*(qa-1.5)}
+  else if(inPoly(SCAP,qa,py)){kind='Scapula';bd=1.3}
+  if(kind){if(s0==null)s0=sv;s1=sv;if(best==null||Math.abs(sv)<Math.abs(best[0]))best=[sv,bd,kind]}}
+ if(best){o.bd=best[1];o.bname=th>45&&best[2]!=='Scapula'?'Spine':best[2];o.bx0=s0<=-Sb+1e-6?-1:.5+(s0-Sb/NS)/lb;o.bx1=s1>=Sb-1e-6?2:.5+(s1+Sb/NS)/lb;o.bpr=0}
+ return o}
+function flankKAt(o){const Xc=8.2+o.dsh+.3-5.78;return 1-ss(6.2,8.5,Xc)}
+const P0e=b=>PRE[b].pd||PL;
+function scanName(){const c=st.sc,ax=Math.abs(c.x),r=c.rot||0;if(!st.sc.inb)return'Off the patient';return`${c.x>=0?'Right':'Left'} back · ${ax<1?'midline':ax.toFixed(0)+' cm lateral'} · ${r<=12?'long':r>=78?'transverse':'oblique '+r+'°'}`}
+function applyScan(){const o=scanScene();st.sc.inb=!!o;if(!o){st.blank=true;drillUpdate();return}st.blank=false;st.pat='scan';setS(o);cf(t);drillUpdate()}
+function drawBack(){const ribs=[];for(let k=0;k<12;k++){for(const sg of[-1,1]){let d='';for(let x=1.8;x<=17.5;x+=.9){const y=BACK.r0+k*BACK.PR+BACK.slope*x;if(Math.abs(sg*x)>backHW(y)-.3)break;d+=(d?'L':'M')+(sg*x).toFixed(2)+' '+y.toFixed(2)}if(d)ribs.push(`<path class="bkr" d="${d}"/>`)}}
+ $('#bkRibs').innerHTML=ribs.join('');
+ const sc=p=>p.map((q,i)=>(i?'L':'M')+q[0]+' '+q[1]).join('')+'Z';$('#bkScap').setAttribute('d',sc(SCAP)+sc(SCAP.map(q=>[-q[0],q[1]])));
+ let sp='';for(let y=-1;y<44;y+=2.6)sp+=`<rect class="bks" x="-.7" y="${y.toFixed(2)}" width="1.4" height="1.5" rx=".4"/>`;$('#bkSpine').innerHTML=sp}
+function drawProbe(){const c=st.sc,len=LIN?4.6:st.probe==='pha'?2.2:4,w=LIN?1.1:1.6,r=$('#prb'),m=$('#prm');
+ r.setAttribute('x',c.x-w/2);r.setAttribute('y',c.y-len/2);r.setAttribute('width',w);r.setAttribute('height',len);r.setAttribute('rx',.4);
+ m.setAttribute('cx',c.x);m.setAttribute('cy',c.y-len/2-.6);$('#probe').setAttribute('transform',`rotate(${c.rot||0} ${c.x} ${c.y})`);
+ const tl=Math.abs(c.tilt||0)+Math.abs(c.rock||0);r.style.fill=tl>5?'#6f7f87':''}
+function drawOverlay(){const c=st.sc,K=SCASES[c.ci];if(!(c.rev||c.ans)){$('#scOv').innerHTML='';return}let h='';
+ for(const r of K.reg)for(const sg of(r.s==='B'?[-1,1]:r.s==='R'?[1]:[-1])){const yD=BACK.yD[sg>0?'R':'L'],y0=yD+r.a[0],y1=yD+r.a[1],x0=sg>0?r.xm:-16,x1=sg>0?16:-r.xm;h+=`<rect class="ov" x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="${r.c}"/><text class="ovt" x="${(x0+x1)/2}" y="${y0+1.5}" text-anchor="middle">${r.n}</text>`}
+ for(const side of['R','L']){const sg=side==='R'?1:-1,yD=BACK.yD[side];h+=`<path d="M${sg*2} ${yD}Q${sg*9} ${yD-1.5} ${sg*16} ${yD+.5}" stroke="#9fe870" stroke-width=".18" fill="none" stroke-dasharray=".6 .4"/>`;
+  if(K.bn[side])h+=`<rect class="ov" x="${sg>0?3:-16}" y="${yD+EFFA[0]}" width="13" height="${-EFFA[0]}" fill="#2fd0c0"/><text class="ovt" x="${sg*9.5}" y="${yD-1.2}" text-anchor="middle">${K.bn[side]}</text>`}
+ $('#scOv').innerHTML=h+`<text class="ovt" x="0" y="${BACK.yD.R+1.8}" text-anchor="middle" fill="#9fe870">diaphragm</text>`}
+function renderScan(){const c=st.sc,K=SCASES[c.ci];
+ $('#scChips').innerHTML=SCASES.map((x,j)=>`<button class="chip" data-k="${j}" aria-pressed="${j===c.ci}">Patient ${j+1}</button>`).join('');
+ $('#scTitle').textContent=`Patient ${c.ci+1}: ${K.t}`;$('#scVig').textContent=K.v;
+ $('#scLong').setAttribute('aria-pressed',(c.rot||0)<=12);$('#scTrans').setAttribute('aria-pressed',(c.rot||0)>=78);syncPose();$('#scRev').textContent=c.rev?'Hide hidden findings':'Show hidden findings';
+ $('#scChoices').innerHTML=SDX.map(d=>`<button class="ch${c.ans?(d[0]===K.dx?' ok':d[0]===c.ans?' no':''):''}" data-d="${d[0]}"${c.ans?' disabled':''}>${d[1]}</button>`).join('');
+ const fb=$('#scFb');fb.hidden=!c.ans;if(c.ans){const ok=c.ans===K.dx;fb.className='fb'+(ok?'':' no');fb.innerHTML=`<b>${ok?'Correct.':'Not quite: the answer is '+SDX.find(d=>d[0]===K.dx)[1]+'.'}</b>${K.why}`}
+ drawProbe();drawOverlay();renderDrill()}
+{const svg=$('#back');let drag=false;
+ const pt=e=>{const m=svg.getScreenCTM().inverse(),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return[p.x,p.y]};
+ const move=e=>{const[x,y]=pt(e);st.sc.x=Math.max(-20,Math.min(20,x));st.sc.y=Math.max(-4,Math.min(47,y));drawProbe();applyScan()};
+ svg.addEventListener('pointerdown',e=>{drag=true;unfreeze();svg.setPointerCapture(e.pointerId);move(e)});
+ svg.addEventListener('pointermove',e=>{if(drag)move(e)});
+ const end=()=>{drag=false};svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+ $('#probe').addEventListener('keydown',e=>{if(e.key==='['||e.key===']'){e.preventDefault();st.sc.rot=Math.max(0,Math.min(90,(st.sc.rot||0)+(e.key===']'?5:-5)));syncPose();drawProbe();applyScan();return}const k={ArrowLeft:[-.5,0],ArrowRight:[.5,0],ArrowUp:[0,-.5],ArrowDown:[0,.5]}[e.key];if(!k)return;e.preventDefault();st.sc.x=Math.max(-20,Math.min(20,st.sc.x+k[0]));st.sc.y=Math.max(-4,Math.min(47,st.sc.y+k[1]));drawProbe();applyScan()})}
+$('#scChips').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;Object.assign(st.sc,{ci:+b.dataset.k,ans:null,rev:false});applyScan();renderScan()};
+$('#scLong').onclick=()=>{st.sc.rot=0;applyScan();renderScan()};$('#scTrans').onclick=()=>{st.sc.rot=90;applyScan();renderScan()};
+function syncPose(){const c=st.sc;for(const[k,id]of[['rot','scRot'],['tilt','scTilt'],['rock','scRock']]){$('#'+id).value=c[k]||0;$('#'+id+'O').textContent=(c[k]||0)+'°'}}
+for(const[k,id]of[['rot','scRot'],['tilt','scTilt'],['rock','scRock']])$('#'+id).oninput=e=>{st.sc[k]=+e.target.value;$('#'+id+'O').textContent=st.sc[k]+'°';unfreeze();drawProbe();applyScan();
+ $('#scLong').setAttribute('aria-pressed',(st.sc.rot||0)<=12);$('#scTrans').setAttribute('aria-pressed',(st.sc.rot||0)>=78)};
+$('#scZero').onclick=()=>{st.sc.tilt=0;st.sc.rock=0;syncPose();drawProbe();applyScan()};
+
+/* ---------- scanning drills: image acquisition and knobology ---------- */
+const ribFracs=()=>{if(!S.scan||S.noRib)return[];const lp=LIN?WL:2*CA*(CR+P0),o=[];for(let k=-4;k<=4;k++){const x=.5+(S.rph+k*S.rpr)/lp,hw=.62*(S.rw||1)/lp;if(x+hw>-.05&&x-hw<1.05)o.push([x,hw])}return o};
+const square=(lim)=>Math.abs(st.sc.tilt||0)<=lim&&Math.abs(st.sc.rock||0)<=lim;
+const boneCentre=()=>S.bd&&!S.bpr&&S.bx0<.5&&S.bx1>.5;
+const isFlank=()=>String(S.base).startsWith('flank');
+const gainOK=()=>st.gain>=.8&&st.gain<=1.2;
+const DRILLS=[
+{id:'space',t:'Get a clean rib-space view',ci:2,start:{x:12.5,y:21,rot:35,tilt:16,rock:-11},knobs:{probe:'cur',depth:16,gain:1.5,foc:13},
+ g:'On the healthy volunteer, get the textbook intercostal view: the pleural line between two rib shadows (or the probe turned into the rib space), with bright A-lines. Start by squaring up the probe and fixing the machine settings.',
+ checks:[
+  ['Over lung, clear of the scapula and spine',()=>S.scan&&!boneCentre()&&!isFlank(),'Slide away from the shoulder blade and the spine.'],
+  ['Two rib shadows framing the pleural line, or the probe lying in a rib space',()=>{const r=st.sc.rot||0,R=ribFracs();if(r<=20)return R.some(q=>q[0]>.04&&q[0]<.46)&&R.some(q=>q[0]>.54&&q[0]<.96);if(r>=70)return !R.some(q=>Math.abs(q[0]-.5)<q[1]+.45);return false},'Line up longitudinally (bat sign) or rotate fully into the rib space between two ribs.'],
+  ['Beam perpendicular to the pleura: A-lines visible',()=>square(5),'Bring Fan and Rock back toward 0° (Square up) until the A-lines appear.'],
+  ['Depth shows the pleura and two or three A-lines',()=>LIN?st.depth>=4&&st.depth<=7:st.depth>=4&&st.depth<=9,'Reduce the depth so the pleura sits in the upper third of the screen.'],
+  ['Focus at the pleural line',()=>Math.abs(focusD()-P0)<=1.2,'Move Focus up to the pleural line (about 1.5 cm).'],
+  ['Gain balanced',gainOK,'Bring the gain to around 100%.']]},
+{id:'knob',t:'Optimize the image for an effusion',ci:0,start:{x:9.5,y:25.5,rot:0,tilt:0,rock:0},knobs:{probe:'lin',depth:5,gain:.6,foc:1},
+ g:'Patient 1 has fluid at the right base, but the machine is set for the pleural line. Choose the right probe and settings to evaluate the effusion: the diaphragm, the fluid and the spine all on screen.',
+ checks:[
+  ['Low-frequency probe (curvilinear or phased)',()=>!LIN,'A linear probe cannot reach the diaphragm: switch to curvilinear or phased.'],
+  ['Depth shows the spine below the fluid',()=>st.depth>=13,'Increase the depth to 13 to 16 cm.'],
+  ['Diaphragm and fluid in view',()=>!LIN&&st.depth>=10&&S.scan&&S.fl&&String(S.base).startsWith('flankE')&&S.dsh>-2&&S.dsh<3.5,'Slide or rock until the diaphragm sits in the middle of the image.'],
+  ['Focus at the fluid and diaphragm',()=>focusD()>=6&&focusD()<=11,'Move Focus down to 6 to 11 cm.'],
+  ['Gain balanced: fluid black, liver grey',gainOK,'Bring the gain to around 100%; too low hides the diaphragm, too high fills the fluid with noise.']]},
+{id:'curtain',t:'Find the curtain sign',ci:2,start:{x:10,y:14,rot:0,tilt:0,rock:0},knobs:{probe:'cur',depth:14},
+ g:'On the healthy volunteer, follow the lung down the right back to its base until the diaphragm and liver appear, with aerated lung sliding over them like a curtain.',
+ checks:[
+  ['Right posterior base',()=>st.sc.x>3&&S.scan,'Stay on the right side of the back.'],
+  ['Probe longitudinal',()=>(st.sc.rot||0)<=25,'Rotate back toward longitudinal (marker to the head).'],
+  ['Diaphragm and liver in view',()=>S.scan&&S.fl&&String(S.base).startsWith('flankN')&&S.dsh>-1.5&&S.dsh<3,'Slide down rib space by rib space; rock the tail of the probe to look under the ribs.'],
+  ['Depth 12 cm or more',()=>st.depth>=12,'Increase the depth to see the whole dome.']]},
+{id:'path',t:'Find all the pathology',ci:0,start:{x:-9,y:12,rot:0,tilt:0,rock:0},knobs:{probe:'cur',depth:13},
+ g:'Patient 1 has three findings on the right. Find each one; it stays ticked once found.',sticky:1,
+ checks:[
+  ['Focal B-lines',()=>S.scan&&Wf(S.wb,.5)>.7&&Wf(S.wc,.5)<.3&&!boneCentre(),'They ring the abnormal area: look above it.'],
+  ['Consolidation (hepatized lung)',()=>S.scan&&Wf(S.wc,.5)>.7&&!isFlank()&&!boneCentre(),'Look in the lower half of the right back, lateral to the scapula.'],
+  ['Effusion with the spine sign',()=>S.scan&&S.fl&&String(S.base)==='flankE'&&S.dsh>-2&&S.dsh<3.5,'Follow the lung down to the diaphragm.']]}];
+function startDrill(id){unfreeze();const D=DRILLS.find(d=>d.id===id);st.dr={id,t0:performance.now(),done:0,seen:{}};if(!D){renderDrill();return}
+ Object.assign(st.sc,{ci:D.ci,ans:null,rev:false},D.start);const k=D.knobs;
+ if(k.probe&&k.probe!==st.probe)setProbe(k.probe);if(k.depth){st.depth=Math.min(+$('#dep').max,k.depth);$('#dep').value=st.depth;$('#depO').textContent=st.depth+' cm';buildMap();clearM()}
+ if(k.gain){st.gain=k.gain;$('#gain').value=Math.round(k.gain*100);$('#gainO').textContent=Math.round(k.gain*100)+'%'}
+ st.foc=k.foc??null;syncFoc();applyScan();renderScan()}
+function drillUpdate(){const dr=st.dr;if(!dr||!dr.id||st.tab!=='scan')return;const D=DRILLS.find(d=>d.id===dr.id);if(!D||dr.done)return renderDrill();
+ const right=st.sc.ci===D.ci;dr.wrong=!right;
+ const res=D.checks.map((c,i)=>{let ok=false;try{ok=right&&!st.blank&&!!c[1]()}catch(e){}if(D.sticky){if(ok)dr.seen[i]=1;ok=!!dr.seen[i]}return ok});
+ dr.res=res;if(res.every(Boolean)){dr.done=(performance.now()-dr.t0)/1000;markProg('drill',dr.id)}renderDrill()}
+function renderDrill(){const dr=st.dr,box=$('#drBody');
+ $('#drChips').innerHTML=`<button class="chip" data-dr="" aria-pressed="${!dr.id}">Free scan</button>`+DRILLS.map((d,j)=>`<button class="chip" data-dr="${d.id}" aria-pressed="${dr.id===d.id}">${j+1}. ${d.t}</button>`).join('');
+ const D=DRILLS.find(d=>d.id===dr.id);if(!D){box.innerHTML='<p class="drh">Pick a drill to practise image acquisition: probe handling, depth, gain and focus. Each has a live checklist.</p>';return}
+ const res=dr.res||D.checks.map(()=>false),first=D.checks.findIndex((c,i)=>!res[i]);
+ box.innerHTML=`<p class="drg">${D.g}<span class="drt" id="drT"></span></p><ul class="chk">${D.checks.map((c,i)=>`<li class="${res[i]?'ok':''}">${c[0]}</li>`).join('')}</ul>`+
+  (dr.wrong&&!dr.done?`<p class="drh" style="color:#f4c430">This drill uses Patient ${D.ci+1}: switch back to it to continue.</p>`:'')+(dr.done?`<div class="drw"><b>Done in ${dr.done.toFixed(0)} s.</b> ${D.sticky?'All three findings located.':'That is a diagnostic-quality image.'} <button class="vein" data-redo="1" style="margin:0 0 0 6px">Try again</button></div>`:first>=0?`<p class="drh">Next: ${D.checks[first][2]}</p>`:'');
+ tickDrill()}
+function tickDrill(){const el=$('#drT');if(!el)return;const dr=st.dr;el.textContent=dr.done?'':Math.floor((performance.now()-dr.t0)/1000)+' s'}
+setInterval(()=>{if(st.tab==='scan'&&st.dr.id&&!st.dr.done)tickDrill()},500);
+$('#drChips').onclick=e=>{const b=e.target.closest('[data-dr]');if(!b)return;startDrill(b.dataset.dr)};
+$('#drBody').onclick=e=>{if(e.target.closest('[data-redo]'))startDrill(st.dr.id)};
+$('#scRev').onclick=()=>{st.sc.rev=!st.sc.rev;renderScan()};
+$('#scChoices').onclick=e=>{const b=e.target.closest('[data-d]');if(!b||st.sc.ans)return;st.sc.ans=b.dataset.d;markProg('scan',st.sc.ci);renderScan()};
+drawBack();
+/* on narrow screens, keep the back diagram right under the image so both are visible while scanning */
+function placeScan(){const box=$('#scBox'),narrow=matchMedia('(max-width:900px)').matches;
+ if(st.tab==='scan'&&narrow){const scr=document.querySelector('.screen');if(box.previousElementSibling!==scr)scr.after(box)}
+ else if(box.parentElement.id!=='vScan'&&!box.closest('#vScan'))$('#scSlot').after(box)}
+addEventListener('resize',placeScan);
+window.lusScan=o=>{if(o.orient){o=Object.assign({},o,{rot:o.orient==='long'?0:90});delete o.orient}Object.assign(st.sc,o);applyScan();drawProbe();renderScan()};
+
+/* ---------- course: modules, checkpoints, pre/post test, progress ---------- */
+const PM=t=>'https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(t);
+const RF={
+ sliding:['Lichtenstein DA, Menu Y. A bedside ultrasound sign ruling out pneumothorax in the critically ill: lung sliding. Chest 1995;108:1345-8.','A bedside ultrasound sign ruling out pneumothorax in the critically ill: lung sliding'],
+ cometPtx:['Lichtenstein D, et al. The comet-tail artifact: an ultrasound sign ruling out pneumothorax. Intensive Care Med 1999;25:383-8.','The comet-tail artifact: an ultrasound sign ruling out pneumothorax'],
+ lpoint:['Lichtenstein D, et al. The "lung point": an ultrasound sign specific to pneumothorax. Intensive Care Med 2000;26:1434-40.','The lung point: an ultrasound sign specific to pneumothorax'],
+ comet:['Lichtenstein D, et al. The comet-tail artifact: an ultrasound sign of alveolar-interstitial syndrome. Am J Respir Crit Care Med 1997;156:1640-6.','The comet-tail artifact: an ultrasound sign of alveolar-interstitial syndrome'],
+ luci:['Lichtenstein DA. Lung ultrasound in the critically ill. Ann Intensive Care 2014;4:1.','Lichtenstein Lung ultrasound in the critically ill Ann Intensive Care 2014'],
+ dab:['Lichtenstein D, et al. The dynamic air bronchogram: a lung ultrasound sign of alveolar consolidation ruling out atelectasis. Chest 2009;135:1421-5.','The dynamic air bronchogram: a lung ultrasound sign of alveolar consolidation ruling out atelectasis'],
+ yang:['Yang PC, et al. Value of sonography in determining the nature of pleural effusion: analysis of 320 cases. AJR 1992;159:29-33.','Value of sonography in determining the nature of pleural effusion: analysis of 320 cases'],
+ spine:['Dickman E, et al. Extension of the thoracic spine sign: a new sonographic marker of pleural effusion. J Ultrasound Med 2015;34:1555-61.','Extension of the thoracic spine sign: a new sonographic marker of pleural effusion'],
+ pulse:['Lichtenstein DA, et al. The "lung pulse": an early ultrasound sign of complete atelectasis. Intensive Care Med 2003;29:2187-92.','The lung pulse: an early ultrasound sign of complete atelectasis'],
+ copetti:['Copetti R, Soldati G, Copetti P. Chest sonography: a useful tool to differentiate acute cardiogenic pulmonary edema from acute respiratory distress syndrome. Cardiovasc Ultrasound 2008;6:16.','Chest sonography: a useful tool to differentiate acute cardiogenic pulmonary edema from acute respiratory distress syndrome'],
+ blue:['Lichtenstein DA, Mezière GA. Relevance of lung ultrasound in the diagnosis of acute respiratory failure: the BLUE protocol. Chest 2008;134:117-25.','Relevance of lung ultrasound in the diagnosis of acute respiratory failure: the BLUE protocol'],
+ volp:['Volpicelli G, et al. International evidence-based recommendations for point-of-care lung ultrasound. Intensive Care Med 2012;38:577-91.','International evidence-based recommendations for point-of-care lung ultrasound']};
+const PREF={normal:'sliding',ptx:'cometPtx',lpoint:'lpoint',blines:'comet',effusion:'luci',consol:'dab',cplx:'yang',flankN:'volp',flankE:'spine',flankC:'yang',plankton:'yang',pulse:'pulse',ards:'copetti'};
+const refA=k=>`<a href="${PM(RF[k][1])}" target="_blank" rel="noopener">${RF[k][0]}</a>`;
+function refHTML(id){if(typeof PREF==='undefined')return'';const k=PREF[id];return k?`<p class="ref"><b>Key reference:</b> ${refA(k)}</p>`:''}
+const COURSE=[
+{id:'m1',t:'Foundations',obj:['Choose the probe and set depth, gain and focus','Find the bat sign: two ribs and the pleural line','Recognise A-lines and confirm lung sliding (seashore sign)'],
+ items:[['pat','normal'],['cmp',3],['drill','space'],['scan',2]],pool:['normal','ptx','blines','consol'],read:['sliding','volp']},
+{id:'m2',t:'Pneumothorax and the BLUE protocol',obj:['Rule out pneumothorax with sliding or B-lines','Rule it in with the lung point','Tell a pneumothorax from a lung pulse','Apply the BLUE profiles to acute dyspnea'],
+ items:[['pat','ptx'],['pat','lpoint'],['pat','pulse'],['pat','blines'],['cmp',1],['case',1],['case',2],['case',6],['case',7]],pool:['normal','ptx','lpoint','pulse','blines'],read:['blue','lpoint','cometPtx']},
+{id:'m3',t:'Effusion and consolidation',obj:['Confirm fluid: anatomic boundaries, quad, sinusoid and spine signs','Grade complexity: anechoic, echogenic, septated','Recognise consolidation: tissue-like, shred sign, air bronchograms','Choose a safe thoracentesis site'],
+ items:[['pat','flankN'],['pat','effusion'],['pat','flankE'],['pat','cplx'],['pat','flankC'],['pat','plankton'],['pat','consol'],['cmp',2],['drill','curtain'],['drill','knob'],['drill','path'],['thora',0],['thora',1],['scan',0],['case',4],['case',8]],
+ pool:['effusion','flankN','flankE','flankC','plankton','consol','cplx'],read:['luci','spine','yang','dab']},
+{id:'m4',t:'ICU syndromes',obj:['Separate cardiogenic edema from ARDS','Integrate findings across zones and both sides','Use lung ultrasound to explain hypoxemia at the bedside'],
+ items:[['pat','ards'],['cmp',0],['case',0],['case',3],['case',5],['scan',1]],pool:['ards','blines','consol','pulse','ptx','cplx','normal'],read:['copetti','blue']}];
+const TEST=['normal','ptx','lpoint','blines','effusion','consol','cplx','flankN','flankE','plankton','pulse','ards'];
+const PKEY='lus-course-v1';
+var PROG;try{PROG=JSON.parse(localStorage.getItem(PKEY)||'null')}catch(e){}
+PROG=PROG||{seen:{},mq:{},pre:null,post:null,name:''};
+const saveProg=()=>{try{localStorage.setItem(PKEY,JSON.stringify(PROG))}catch(e){}};
+function markProg(k,v){if(!PROG)return;const s=PROG.seen[k]=PROG.seen[k]||{};if(!s[v]){s[v]=1;saveProg()}}
+const isDone=([k,v])=>!!(PROG.seen[k]&&PROG.seen[k][v]);
+function itemLabel([k,v]){if(k==='pat')return PI[v].short;if(k==='cmp')return CMP[v].t;if(k==='drill')return 'Drill: '+DRILLS.find(d=>d.id===v).t;if(k==='scan')return 'Scan patient '+(v+1)+': '+SCASES[v].t;if(k==='case')return 'Case: '+CASES[v].t;if(k==='thora')return 'Thoracentesis '+(v+1);return v}
+function modPct(m){const n=m.items.length+1,d=m.items.filter(isDone).length+((PROG.mq[m.id]||0)>=4?1:0);return[d,n]}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function renderCourse(){const cr=st.cr,top=$('#crTop'),mods=$('#crMods'),tb=$('#crTest');$('#crName').value=PROG.name||'';
+ if(cr.mode){top.hidden=mods.hidden=true;tb.hidden=false;renderTest();return}
+ top.hidden=mods.hidden=false;tb.hidden=true;
+ let D=0,N=0;for(const m of COURSE){const[d,n]=modPct(m);D+=d;N+=n}
+ const sc=r=>r?`<span class="big">${r.ok}/${r.n}</span> <span class="crq">${new Date(r.at).toLocaleDateString()}</span>`:'<span class="crq">Not taken</span>';
+ top.innerHTML=`<div class="crtop"><div class="crs"><b>Pre-test</b>${sc(PROG.pre)}${PROG.pre?'':'<br><button class="btn" data-test="pre">Start pre-test (12 images)</button>'}</div>
+ <div class="crs"><b>Course progress</b><span class="big">${Math.round(100*D/N)}%</span><div class="bar2"><i style="width:${100*D/N}%"></i></div></div>
+ <div class="crs"><b>Post-test</b>${sc(PROG.post)}${PROG.pre&&PROG.post?` <span class="crq">(${PROG.post.ok-PROG.pre.ok>=0?'+':''}${PROG.post.ok-PROG.pre.ok} vs pre-test)</span>`:''}<br><button class="btn" data-test="post">${PROG.post?'Retake post-test':'Start post-test'}</button></div></div>`;
+ mods.innerHTML=COURSE.map((m,j)=>{const[d,n]=modPct(m),q=PROG.mq[m.id];return`<section class="crm"><h3>${j+1}. ${m.t}</h3><div class="bar2"><i style="width:${100*d/n}%"></i></div>
+  <ul>${m.obj.map(o=>`<li>${o}</li>`).join('')}</ul><div class="cri">${m.items.map((it,i)=>`<button class="${isDone(it)?'ok':''}" data-go="${j}_${i}">${itemLabel(it)}</button>`).join('')}</div>
+  <button class="btn" data-test="${m.id}">Checkpoint: 5 images${q!=null?` (best ${q}/5${q>=4?', passed':''})`:''}</button>
+  <p class="crr"><b>Reading:</b> ${m.read.map(refA).join(' · ')}</p></section>`}).join('')}
+function startTest(mode){const m=COURSE.find(x=>x.id===mode);let qs;
+ if(m){qs=[];let pool=shuffle(m.pool);while(qs.length<5){if(!pool.length)pool=shuffle(m.pool);const id=pool.pop();if(id!==qs[qs.length-1])qs.push(id)}}else qs=shuffle(TEST);
+ st.cr={mode,qs,i:0,ans:null,ok:0,res:[],opts:m?m.pool:PATS.map(p=>p.id)};setPattern(qs[0]);renderCourse()}
+function renderTest(){const cr=st.cr,tb=$('#crTest'),m=COURSE.find(x=>x.id===cr.mode),title=m?`Checkpoint: ${m.t}`:cr.mode==='pre'?'Pre-test':'Post-test';
+ if(cr.i>=cr.qs.length){const n=cr.qs.length,miss=cr.res.filter(r=>!r[1]).map(r=>PI[r[0]].short);
+  tb.innerHTML=`<h3>${title}: ${cr.ok}/${n}</h3><p>${m?(cr.ok>=4?'Passed. ':'Pass mark is 4/5. '):''}${miss.length?'Review: '+[...new Set(miss)].join(', ')+'.':'Every image correct.'}</p><button class="btn" data-done="1">Back to the course</button>`;return}
+ const id=cr.qs[cr.i],p=PI[id];
+ tb.innerHTML=`<h3>${title} <span class="crq">· image ${cr.i+1} of ${cr.qs.length} · ${cr.ok} correct</span></h3><p>Look at the clip (watch it move and use M-mode if you like). What is it?</p>
+ <div class="choices">${cr.opts.map(o=>`<button class="ch${cr.ans?(o===id?' ok':o===cr.ans?' no':''):''}" data-ta="${o}"${cr.ans?' disabled':''}>${PI[o].short}</button>`).join('')}</div>
+ ${cr.ans?`<div class="fb${cr.ans===id?'':' no'}"><b>${cr.ans===id?'Correct.':'Not quite: this is '+p.short+'.'}</b> ${p.key}${refHTML(id)}</div><button class="btn" data-next="1">${cr.i+1<cr.qs.length?'Next image':'See results'}</button>`:''}
+ <button class="vein" data-quit="1">Quit</button>`}
+function finishTest(){const cr=st.cr,n=cr.qs.length,r={ok:cr.ok,n,at:Date.now(),miss:cr.res.filter(x=>!x[1]).map(x=>x[0])};
+ if(cr.mode==='pre'){if(!PROG.pre)PROG.pre=r}else if(cr.mode==='post')PROG.post=r;else PROG.mq[cr.mode]=Math.max(PROG.mq[cr.mode]||0,cr.ok);saveProg()}
+$('#crTest').onclick=e=>{const cr=st.cr,b=e.target.closest('button');if(!b)return;
+ if(b.dataset.ta&&!cr.ans){cr.ans=b.dataset.ta;const ok=cr.ans===cr.qs[cr.i];if(ok)cr.ok++;cr.res.push([cr.qs[cr.i],ok]);renderTest()}
+ else if(b.dataset.next){cr.i++;cr.ans=null;if(cr.i<cr.qs.length)setPattern(cr.qs[cr.i]);else finishTest();renderTest()}
+ else if(b.dataset.done||b.dataset.quit){st.cr={mode:null};renderCourse()}};
+function goItem(j,i){const[k,v]=COURSE[j].items[i],tab={pat:'patterns',cmp:'compare',drill:'scan',scan:'scan',case:'cases',thora:'thora'}[k];
+ if(k==='pat')st.libPat=v;if(k==='cmp')st.cmp=v;
+ history.replaceState(null,'','#'+tab);setTab(tab);
+ if(k==='pat'){renderPat()}else if(k==='cmp'){}else if(k==='drill')startDrill(v);
+ else if(k==='scan')$(`#scChips [data-k="${v}"]`).click();else if(k==='case')loadCase(v);else if(k==='thora')$(`#thChips [data-t="${v}"]`).click();
+ scrollTo({top:0,behavior:'smooth'})}
+$('#vCourse').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.test)startTest(b.dataset.test);else if(b.dataset.go){const[j,i]=b.dataset.go.split('_').map(Number);goItem(j,i)}});
+$('#crName').oninput=e=>{PROG.name=e.target.value.slice(0,80);saveProg()};
+$('#crCopy').onclick=async()=>{const L=[`Lung ultrasound simulator - course results${PROG.name?' - '+PROG.name:''}`,`Date: ${new Date().toLocaleDateString()}`,
+  `Pre-test: ${PROG.pre?PROG.pre.ok+'/'+PROG.pre.n:'not taken'}`,`Post-test: ${PROG.post?PROG.post.ok+'/'+PROG.post.n:'not taken'}`];
+ for(const m of COURSE){const[d,n]=modPct(m);L.push(`${m.t}: ${d}/${n} complete; checkpoint ${PROG.mq[m.id]!=null?PROG.mq[m.id]+'/5':'not taken'}`)}
+ const txt=L.join('\n'),b=$('#crCopy');try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(e){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');b.textContent='Copied'}catch(e2){b.textContent='Copy failed'}t.remove()}
+ setTimeout(()=>b.textContent='Copy my results',1800)};
+$('#crReset').onclick=()=>{const b=$('#crReset');if(b.dataset.arm){PROG={seen:{},mq:{},pre:null,post:null,name:''};saveProg();delete b.dataset.arm;b.textContent='Reset progress';st.cr={mode:null};renderCourse()}else{b.dataset.arm=1;b.textContent='Tap again to erase all progress';setTimeout(()=>{delete b.dataset.arm;b.textContent='Reset progress'},4000)}};
+
+/* ---------- tabs ---------- */
+const TABS=['course','patterns','quiz','compare','cases','thora','scan'];
+function setTab(tab){st.tab=tab;unfreeze();placeScan();for(const b of $$('[data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===tab);
+ $('#vPat').hidden=tab!=='patterns';$('#vCmp').hidden=tab!=='compare';scr();$('#vQuiz').hidden=tab!=='quiz';$('#vCase').hidden=tab!=='cases';$('#vThora').hidden=tab!=='thora';$('#vScan').hidden=tab!=='scan';$('#vCourse').hidden=tab!=='course';st.blank=false;
+ if(tab==='patterns'){setPattern(PI[st.libPat]?st.libPat:'normal');renderPat()}
+ else if(tab==='compare')renderCmp();
+ else if(tab==='scan'){if(LIN)setProbe('cur');if(st.depth<12){st.depth=13;$('#dep').value=13;$('#depO').textContent='13 cm';buildMap()}applyScan();clearM();renderScan()}
+ else if(tab==='thora'){if(LIN||st.depth<10){if(LIN)setProbe('cur');st.depth=10;$('#dep').value=10;$('#depO').textContent='10 cm';buildMap()}if(st.th.spot)setPattern('th'+st.th.sc+'_'+st.th.spot);else{st.blank=true;clearM()}renderThora()}
+ else if(tab==='course'){const cr=st.cr;if(cr.mode)setPattern(cr.qs[Math.min(cr.i,cr.qs.length-1)]);else setPattern(PI[st.libPat]?st.libPat:'normal');renderCourse()}
+ else if(tab==='quiz'){if(!st.q.cur||st.q.ans)newQ();else{setPattern(st.q.cur);renderQuiz()}}
+ else{if(st.c.zone){st.blank=false;setPattern(CASES[st.c.i].z[st.c.zone])}else st.blank=true;renderCase()}}
+$$('[data-tab]').forEach(b=>b.onclick=()=>{if(location.hash.slice(1)===b.dataset.tab)setTab(b.dataset.tab);else location.hash=b.dataset.tab});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.includes(h))setTab(h)});
+
+buildMap();fit();const h0=location.hash.slice(1);setTab(TABS.includes(h0)?h0:'patterns');requestAnimationFrame(loop);
+}
+</script>
+</body></html>
